@@ -63,6 +63,8 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
         trigger: SoftAutoRefreshTrigger.resume,
       ),
     );
+    // Sleep/resume → serialized SoftProbe / reconnect gate (roadmap B3).
+    unawaited(widget.controller.onConnectivityRestored());
   }
 
   void _bindTray() {

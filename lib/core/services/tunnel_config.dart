@@ -8,6 +8,8 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
+import 'package:pulse_vpn/core/security/dns_shield_policy.dart';
+import 'package:pulse_vpn/core/services/dns_shield_engine.dart';
 
 const kClashPort = 9090;
 
@@ -33,6 +35,54 @@ const _updateDirectDomains = <String>[
 
 bool _windowsPlatform() => !kIsWeb && Platform.isWindows;
 
+/// Bundled DNS Shield suffixes (mirrors assets/dns_shield/*.txt). Overridable
+/// in tests via [DnsShieldListsOverride].
+class DnsShieldListsOverride {
+  static List<String>? standard;
+  static List<String>? strict;
+}
+
+List<String> _dnsShieldSuffixes(ProSettings settings) {
+  final modes = DnsShieldMode.values;
+  final idx = settings.dnsShieldModeIndex.clamp(0, modes.length - 1);
+  final mode = modes[idx];
+  final policy = DnsShieldPolicy(
+    mode: mode,
+    trustedNetworkIds: settings.trustedNetworkIds.toSet(),
+  );
+  final engine = DnsShieldEngine(
+    policy: policy,
+    standardSuffixes: DnsShieldListsOverride.standard ??
+        const [
+          'doubleclick.net',
+          'googleadservices.com',
+          'googlesyndication.com',
+          'scorecardresearch.com',
+          'adservice.google.com',
+          'adsrvr.org',
+          'advertising.com',
+          'taboola.com',
+          'outbrain.com',
+          'criteo.com',
+          'moatads.com',
+        ],
+    strictSuffixes: DnsShieldListsOverride.strict ??
+        const [
+          'branch.io',
+          'appsflyer.com',
+          'adjust.com',
+          'amplitude.com',
+          'mixpanel.com',
+          'segment.io',
+          'hotjar.com',
+          'fullstory.com',
+        ],
+  );
+  // Trusted-network skip needs a live network id; connect path passes null →
+  // shield applies when opted in (trusted skip is evaluated in UI/controller).
+  return engine.activeSuffixes();
+}
+
 String buildTunnelConfig(
   TunnelNode node,
   ProSettings settings, {
@@ -43,8 +93,11 @@ String buildTunnelConfig(
   // Same rule as 1.0.50: only prefer_ipv4 when IPv6 mode is fully enabled.
   final ipv4Only = settings.ipv6Mode != Ipv6Mode.enabled;
   final dnsStrategy = ipv4Only ? 'ipv4_only' : 'prefer_ipv4';
-  // Windows: killSwitch default true must NOT enable strict_route (no safe WFP).
-  final strictRoute = _windowsPlatform() ? false : settings.killSwitch;
+  // Windows: strict_route only with experimental WFP flag (default OFF).
+  // Mobile keeps killSwitch → strict_route as before.
+  final strictRoute = _windowsPlatform()
+      ? (settings.killSwitch && settings.windowsExperimentalWfp)
+      : settings.killSwitch;
   final outbound = Map<String, Object?>.from(node.outbound);
   if (InternetAddress.tryParse(node.host) == null) {
     outbound['domain_resolver'] = {
@@ -106,7 +159,15 @@ String buildTunnelConfig(
       },
     'route': {
       'auto_detect_interface': true,
-      'rules': _routeRules(appSettings, proxyHost: node.host),
+      // Required by sing-box ≥1.12 when outbound dial has no domain_resolver
+      // (IP-literal Reality servers). Keeps 1.0.50 DNS servers unchanged.
+      'default_domain_resolver': 'dns-direct',
+      'rules': _routeRules(
+        appSettings,
+        proxyHost: node.host,
+        proSettings: settings,
+        dnsShieldSuffixes: _dnsShieldSuffixes(settings),
+      ),
       'final': _finalOutbound(appSettings),
     },
   });
@@ -115,6 +176,8 @@ String buildTunnelConfig(
 List<Map<String, Object?>> _routeRules(
   AppSettings? appSettings, {
   String? proxyHost,
+  ProSettings? proSettings,
+  List<String> dnsShieldSuffixes = const [],
 }) {
   // 1.0.50 route core: sniff → hijack-dns → private direct → reject IPv6.
   final updateDomains = List<String>.from(_updateDirectDomains);
@@ -141,6 +204,15 @@ List<Map<String, Object?>> _routeRules(
       },
     {'ip_version': 6, 'action': 'reject'},
   ];
+  // DNS Shield reject rules (opt-in) — after hijack-dns, before final proxy.
+  if (dnsShieldSuffixes.isNotEmpty) {
+    rules.add({
+      'domain_suffix': dnsShieldSuffixes,
+      'action': 'reject',
+    });
+  }
+  // Silence unused until callers pass network id for trusted-net skip.
+  assert(proSettings == null || proSettings.dnsShieldModeIndex >= 0);
   final names = _windowsProcessNames(appSettings);
   if (names.isEmpty || appSettings == null) return rules;
   if (appSettings.splitTunnelMode == SplitTunnelMode.excludeSelected) {

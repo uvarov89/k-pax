@@ -1,14 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
+import 'package:pulse_vpn/core/crypto/ed25519_verify.dart';
 
-/// Signed reserve/failover manifest (roadmap P1.5).
+/// Signed reserve/failover manifest (roadmap B5 — Ed25519).
 ///
 /// Trust model:
-/// - Manifest is authenticated with a **reserve** HMAC key, never the
-///   subscription UUID/token (prevents token leakage into failover channels).
-/// - Unsigned / bad signature / downgrade → refuse (fail closed).
-/// - This module does not fetch network; callers supply bytes + key material.
+/// - Manifest authenticated with server-side Ed25519; app embeds **public** key only.
+/// - Unsigned / bad signature / downgrade / stale → refuse (fail closed).
+/// - This module does not fetch network; callers supply bytes + public key.
 class ReserveManifest {
   const ReserveManifest({
     required this.version,
@@ -75,10 +75,17 @@ class ReserveManifest {
 }
 
 class ReserveManifestVerifier {
-  ReserveManifestVerifier({required this.reserveHmacKey});
+  ReserveManifestVerifier({
+    required this.publicKey,
+    Ed25519VerifyFn? verifyFn,
+  }) : _ed = Ed25519Verifier(
+          publicKeyBytes: publicKey,
+          verifyFn: verifyFn,
+        );
 
-  /// Dedicated reserve key — must not be a subscription token/UUID.
-  final List<int> reserveHmacKey;
+  /// Embedded 32-byte Ed25519 public key (reserve publisher).
+  final Uint8List publicKey;
+  final Ed25519Verifier _ed;
 
   /// Reject keys that look like leaked subscription material.
   static void assertNotSubscriptionSecret(String material) {
@@ -86,7 +93,6 @@ class ReserveManifestVerifier {
     if (t.isEmpty) {
       throw StateError('reserve key missing');
     }
-    // UUID form (subscription user ids) refused as reserve HMAC key.
     if (RegExp(
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
     ).hasMatch(t)) {
@@ -97,19 +103,12 @@ class ReserveManifestVerifier {
     }
   }
 
-  String sign(String canonicalPayload) {
-    final hmac = Hmac(sha256, reserveHmacKey);
-    return hmac.convert(utf8.encode(canonicalPayload)).toString();
-  }
-
   bool signatureValid(String canonicalPayload, String signatureHex) {
-    final expect = sign(canonicalPayload);
-    if (expect.length != signatureHex.length) return false;
-    var diff = 0;
-    for (var i = 0; i < expect.length; i++) {
-      diff |= expect.codeUnitAt(i) ^ signatureHex.codeUnitAt(i);
+    try {
+      return _ed.verifyUtf8(canonicalPayload, signatureHex);
+    } catch (_) {
+      return false;
     }
-    return diff == 0;
   }
 
   /// Fail closed: bad sig, stale, brand mismatch, or downgrade vs minVersion.

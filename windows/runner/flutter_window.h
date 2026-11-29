@@ -41,6 +41,8 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> wfp_channel_;
+  bool wfp_kill_switch_active_ = false;
 
   NOTIFYICONDATAW tray_{};
   bool tray_added_ = false;

@@ -42,12 +42,12 @@ void main() {
     expect(inbound['address'], ['172.19.0.1/30']);
     expect(inbound['mtu'], 1400);
     expect(inbound['stack'], 'mixed');
-    // Windows never enables strict_route (no safe WFP kill switch yet).
+    // Windows: strict_route only with experimental WFP flag (default OFF).
     expect(inbound['strict_route'], Platform.isWindows ? isFalse : isTrue);
 
     final rules = (built['route'] as Map)['rules'] as List;
     expect(rules.first, {'action': 'sniff'});
-    expect((built['route'] as Map).containsKey('default_domain_resolver'), isFalse);
+    expect((built['route'] as Map)['default_domain_resolver'], 'dns-direct');
     expect((built['route'] as Map).containsKey('override_android_vpn'), isFalse);
 
     final dns = built['dns'] as Map;

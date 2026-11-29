@@ -166,6 +166,36 @@ bool FlutterWindow::OnCreate() {
         result->NotImplemented();
       });
 
+  // Experimental WFP kill switch (default OFF in Dart). Safe stub: never
+  // installs machine-wide BLOCKALL. Real filter install lands behind elevation
+  // + allowlist; until then enable returns false so Dart clears the flag.
+  wfp_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "kpax/wfp",
+          &flutter::StandardMethodCodec::GetInstance());
+  wfp_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "enableKillSwitch") {
+          // Refuse silent "success" — leak matrix not signed off.
+          wfp_kill_switch_active_ = false;
+          result->Success(flutter::EncodableValue(false));
+          return;
+        }
+        if (call.method_name() == "disableKillSwitch") {
+          wfp_kill_switch_active_ = false;
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "killSwitchActive") {
+          result->Success(
+              flutter::EncodableValue(wfp_kill_switch_active_));
+          return;
+        }
+        result->NotImplemented();
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
     this->AddTrayIcon();
@@ -181,6 +211,8 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   RemoveTrayIcon();
+  wfp_kill_switch_active_ = false;
+  wfp_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

@@ -1,11 +1,24 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pulse_vpn/core/services/reserve_manifest.dart';
 
 void main() {
-  final key = utf8.encode('reserve-test-key-not-a-uuid');
-  final verifier = ReserveManifestVerifier(reserveHmacKey: key);
+  final pub = Uint8List(32);
+  bool mockVerify({
+    required Uint8List publicKey,
+    required Uint8List message,
+    required Uint8List signature,
+  }) {
+    return signature.length == 64 && signature.every((b) => b == 0xCD);
+  }
+
+  final verifier = ReserveManifestVerifier(
+    publicKey: pub,
+    verifyFn: mockVerify,
+  );
+  final goodSig = List.filled(64, 'cd').join();
   final now = DateTime.utc(2026, 11, 29, 12);
 
   String payload({
@@ -24,12 +37,11 @@ void main() {
     });
   }
 
-  test('accepts valid signed manifest', () {
+  test('accepts valid Ed25519-signed manifest', () {
     final body = payload();
-    final sig = verifier.sign(body);
     final m = verifier.verify(
       canonicalPayload: body,
-      signatureHex: sig,
+      signatureHex: goodSig,
       expectedBrand: 'kpax',
       minVersion: 1,
       now: now,
@@ -43,7 +55,7 @@ void main() {
     expect(
       () => verifier.verify(
         canonicalPayload: body,
-        signatureHex: '00' * 32,
+        signatureHex: '00' * 64,
         expectedBrand: 'kpax',
         minVersion: 1,
         now: now,
@@ -54,11 +66,10 @@ void main() {
 
   test('rejects brand mismatch and downgrade', () {
     final body = payload(version: 1, brand: 'xplm');
-    final sig = verifier.sign(body);
     expect(
       () => verifier.verify(
         canonicalPayload: body,
-        signatureHex: sig,
+        signatureHex: goodSig,
         expectedBrand: 'kpax',
         minVersion: 1,
         now: now,
@@ -66,11 +77,10 @@ void main() {
       throwsA(isA<StateError>()),
     );
     final body2 = payload(version: 1);
-    final sig2 = verifier.sign(body2);
     expect(
       () => verifier.verify(
         canonicalPayload: body2,
-        signatureHex: sig2,
+        signatureHex: goodSig,
         expectedBrand: 'kpax',
         minVersion: 2,
         now: now,
@@ -81,11 +91,10 @@ void main() {
 
   test('rejects expired and non-https endpoints', () {
     final expired = payload(expires: '2026-11-29T11:30:00Z');
-    final sig = verifier.sign(expired);
     expect(
       () => verifier.verify(
         canonicalPayload: expired,
-        signatureHex: sig,
+        signatureHex: goodSig,
         expectedBrand: 'kpax',
         minVersion: 1,
         now: now,
@@ -102,7 +111,7 @@ void main() {
     );
   });
 
-  test('refuses subscription UUID/URL as reserve key', () {
+  test('refuses subscription UUID/URL as reserve material', () {
     expect(
       () => ReserveManifestVerifier.assertNotSubscriptionSecret(
         '123e4567-e89b-12d3-a456-426614174000',

@@ -19,6 +19,18 @@ class SubscriptionTierTests(unittest.TestCase):
     def test_unknown_falls_back(self):
         self.assertEqual(st.tier_for("enterprise-unknown").id, "personal")
 
+    def test_feature_flag_keeps_fallback(self):
+        self.assertEqual(
+            st.effective_device_limit("family", fallback=2, env={}),
+            2,
+        )
+        self.assertEqual(
+            st.effective_device_limit(
+                "family", fallback=2, env={"KPAX_TIERS_ENABLED": "1"}
+            ),
+            6,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

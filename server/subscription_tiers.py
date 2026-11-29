@@ -37,3 +37,17 @@ def device_limit_for(plan_id: str | None) -> int:
 def allows_seat_invite(plan_id: str | None) -> bool:
     t = tier_for(plan_id)
     return t.family or t.business
+
+
+def tiers_enabled(env: dict | None = None) -> bool:
+    """Feature flag — keep personal DEVICE_LIMIT until owner enables pricing."""
+    import os
+
+    src = env if env is not None else os.environ
+    return (src.get("KPAX_TIERS_ENABLED") or "").strip() == "1"
+
+
+def effective_device_limit(plan_id: str | None, *, fallback: int = 2, env: dict | None = None) -> int:
+    if not tiers_enabled(env):
+        return fallback
+    return device_limit_for(plan_id)

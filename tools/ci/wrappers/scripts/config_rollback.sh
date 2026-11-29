@@ -9,10 +9,8 @@ config_resolve "$kind" || exit $?
 [[ -n "$CONFIG_PATH" ]] || { echo "STATUS=FAIL kind not rollbackable"; exit 2; }
 
 if [[ -n "$name" ]]; then
-  case "$name" in
-    *[!a-zA-Z0-9._-]*) echo "STATUS=FAIL bad backup name"; exit 2 ;;
-  esac
-  [[ "$name" == "config-${kind}-pre-"* ]] || { echo "STATUS=FAIL backup kind mismatch"; exit 2; }
+  # Shared offline contract (installed beside this script on panel)
+  bash "$(dirname "$0")/backup_name_validate.sh" "$kind" "$name" >/dev/null
   bak="/var/backups/k-pax-ci/$name"
 else
   bak=$(find /var/backups/k-pax-ci -maxdepth 1 -type f -name "config-${kind}-pre-*" ! -name "config-${kind}-pre-rollback-*" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d" " -f2- || true)

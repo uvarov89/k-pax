@@ -13,9 +13,9 @@ Local invocation from the repository root on Linux amd64:
 - bash tools/ci/security_scan.sh semgrep
 
 Semgrep (local rules only):
-- Pinned container `semgrep/semgrep:1.187.0@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d`
+- Pinned CLI `semgrep==1.187.0` in an ephemeral venv (version string gated after install)
 - Rules live under `tools/ci/semgrep/rules/` (no Semgrep Registry / no `p/` or `r/` configs)
-- Scan runs with `--metrics=off` and Docker `--network=none` after image pull
+- Scan runs with `--metrics=off` and without Semgrep App login (source not uploaded to Semgrep cloud)
 - Public logs show only pass/fail and per-rule counts via `tools/ci/semgrep_report.py` (no paths or code snippets)
 - Fixture tests: `bash tools/ci/tests/test_semgrep_rules.sh` and `python3 -m unittest tools.ci.tests.test_semgrep_report`
 

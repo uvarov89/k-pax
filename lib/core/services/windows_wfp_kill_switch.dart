@@ -5,13 +5,18 @@ import 'package:flutter/services.dart';
 
 /// Feature-flagged Windows WFP kill switch (roadmap P0.6 / B2).
 ///
-/// **Default OFF.** Persistent WFP filters + `HKLM\SOFTWARE\K-Pax\KillSwitch`
-/// Armed state survive UI/VPN-engine process death (fail-closed). Optional
-/// `KpaxWfpWatchdog` service re-asserts filters while Armed=1.
+/// **Default OFF** until acceptance. Brand-scoped persistent WFP filters +
+/// `HKLM\SOFTWARE\<Brand>\KillSwitch` Armed state survive UI/VPN-engine death
+/// (fail-closed). Optional brand watchdog (`KpaxWfpWatchdog` /
+/// `XPlmWfpWatchdog`) re-asserts filters while Armed=1.
 ///
-/// Explicit [clear] / uninstall `--uninstall-cleanup` restores network.
-/// Enable failure never leaves a partial BLOCK — filters are cleared and
-/// callers must flip the settings flag back to false.
+/// Transport exceptions: VPN engine (`sing-box.exe`) and the UI process are
+/// both permitted; loopback is permitted; other outbound IPv4/IPv6 is blocked.
+/// Filter install uses a WFP transaction (no BLOCK-without-permit window).
+///
+/// Explicit [clear] / uninstall `--uninstall-cleanup` restores network for
+/// **this brand only** — simultaneous K-Pax + X-Plm installs do not share
+/// provider/sublayer GUIDs, registry paths, or service names.
 ///
 /// Physical leak matrix (crash/sleep/roam/reboot) remains owner status-7.
 class WindowsWfpKillSwitch {

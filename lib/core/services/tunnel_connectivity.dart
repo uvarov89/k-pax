@@ -5,10 +5,7 @@ import 'dart:io';
 import 'package:pulse_vpn/core/services/egress_probe.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 
-typedef TunnelProbe = Future<bool> Function(Uri endpoint);
-
-/// Last structured SoftProbe egress (CF trace). Cleared on verify start.
-EgressProbeResult? lastSoftProbeEgress;
+typedef TunnelProbe = Future<EgressProbeResult?> Function(Uri endpoint);
 
 /// Light post-connect check. 1.0.50 had none (Started == Connected).
 /// Endpoints race in parallel (first success wins) so a blocked gstatic in RU
@@ -19,25 +16,33 @@ EgressProbeResult? lastSoftProbeEgress;
 /// fail-fast in probe timeouts, not by cutting settle below ~1.2s.
 /// Pair with [assertClashSawProxyTraffic] so a clearnet leak cannot mark
 /// Connected while TUN blackholes the rest of the device.
-Future<void> verifyTunnelConnectivity({
+Future<EgressProbeResult> verifyTunnelConnectivity({
   TunnelProbe? probe,
   Duration settle = const Duration(milliseconds: 1300),
   int attemptsPerEndpoint = 2,
 }) async {
-  lastSoftProbeEgress = null;
   final test = probe ?? _probeHttps;
+  // Prefer endpoints that return a concrete egress IP. Race them in parallel so
+  // a slow first hop does not serialize the whole SoftProbe budget. generate_204
+  // alone never proves VPN path — keep only as a warm-up, not a success signal.
   final endpoints = <Uri>[
-    Uri.parse('https://www.gstatic.com/generate_204'),
-    Uri.parse('https://cp.cloudflare.com/generate_204'),
     Uri.parse('https://www.cloudflare.com/cdn-cgi/trace'),
+    Uri.parse('https://1.1.1.1/cdn-cgi/trace'),
+    Uri.parse('https://ifconfig.me/ip'),
   ];
   if (settle > Duration.zero) {
     await Future<void>.delayed(settle);
   }
+  // Warm TUN/DNS on slow two-hop paths without treating captive/204 as success.
+  unawaited(_warmGenerate204());
   final failures = <String>[];
   for (var attempt = 0; attempt < attemptsPerEndpoint; attempt++) {
     final round = await _raceProbes(endpoints, test);
-    if (round.ok) return;
+    if (round.egress != null &&
+        round.egress!.ok &&
+        (round.egress!.ip ?? '').trim().isNotEmpty) {
+      return round.egress!;
+    }
     failures
       ..clear()
       ..addAll(round.failures);
@@ -51,9 +56,27 @@ Future<void> verifyTunnelConnectivity({
   );
 }
 
+Future<void> _warmGenerate204() async {
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(milliseconds: 1500)
+    ..idleTimeout = const Duration(milliseconds: 1500);
+  try {
+    final request = await client
+        .getUrl(Uri.parse('https://cp.cloudflare.com/generate_204'))
+        .timeout(const Duration(milliseconds: 1500));
+    final response =
+        await request.close().timeout(const Duration(milliseconds: 1500));
+    await response.drain<void>().timeout(const Duration(milliseconds: 1500));
+  } catch (_) {
+    // Warm-up only — never gates Connected.
+  } finally {
+    client.close(force: true);
+  }
+}
+
 class _ProbeRound {
-  const _ProbeRound({required this.ok, required this.failures});
-  final bool ok;
+  const _ProbeRound({required this.egress, required this.failures});
+  final EgressProbeResult? egress;
   final List<String> failures;
 }
 
@@ -70,20 +93,21 @@ Future<_ProbeRound> _raceProbes(
   for (final endpoint in endpoints) {
     unawaited(() async {
       try {
-        if (await test(endpoint)) {
+        final result = await test(endpoint);
+        if (result != null && result.ok) {
           if (!done.isCompleted) {
-            done.complete(const _ProbeRound(ok: true, failures: []));
+            done.complete(_ProbeRound(egress: result, failures: const []));
           }
           return;
         }
-        failures.add('${endpoint.host}: unexpected response');
+        failures.add('${endpoint.host}: no route-bound egress proof');
       } catch (error) {
         failures.add('${endpoint.host}: ${error.runtimeType}');
       } finally {
         remaining--;
         if (remaining == 0 && !done.isCompleted) {
           done.complete(
-            _ProbeRound(ok: false, failures: List<String>.from(failures)),
+            _ProbeRound(egress: null, failures: List<String>.from(failures)),
           );
         }
       }
@@ -94,17 +118,15 @@ Future<_ProbeRound> _raceProbes(
 }
 
 /// SoftProbe then prove the bytes went through Clash (not a clearnet leak).
-/// If Clash API is unreachable (Android VPN-process isolation), SoftProbe alone
-/// still gates connect — do not hard-fail the whole path.
-/// Empty Clash counters right after SoftProbe are common; retry before failing
-/// over (false [probe_fail] with healthy TCP was filling the admin feed).
-/// SoftProbe already pushed bytes — first Clash poll can be quick (200ms).
-Future<void> verifyTunnelConnectivityViaProxy({
+/// If Clash API is unreachable (Android VPN-process isolation), the verified
+/// egress trace still gates connect; Clash becomes an extra confidence bit.
+/// Empty Clash counters right after SoftProbe are common; retry before failing.
+Future<EgressProbeResult> verifyTunnelConnectivityViaProxy({
   required String clashSecret,
   TunnelProbe? probe,
   int clashProofAttempts = 3,
 }) async {
-  await verifyTunnelConnectivity(probe: probe);
+  final egress = await verifyTunnelConnectivity(probe: probe);
   Object? lastError;
   for (var attempt = 0; attempt < clashProofAttempts; attempt++) {
     await Future<void>.delayed(
@@ -115,17 +137,25 @@ Future<void> verifyTunnelConnectivityViaProxy({
         clashSecret,
         timeout: const Duration(seconds: 2),
       );
-      return;
+      return EgressProbeResult(
+        ok: egress.ok,
+        ip: egress.ip,
+        countryCode: egress.countryCode,
+        rttMs: egress.rttMs,
+        clashOk: true,
+        source: egress.source,
+      );
     } on StateError catch (error) {
       final message = error.message;
       if (message.contains('Clash API недоступен') ||
           message.contains('Clash secret отсутствует')) {
-        return;
+        return egress;
       }
       lastError = error;
     }
   }
   if (lastError != null) throw lastError;
+  return egress;
 }
 
 /// Optional Clash proof for diagnostics / Windows traffic UI — not a connect gate.
@@ -187,7 +217,7 @@ bool _isGenerate204(Uri endpoint) {
 /// :443 still fails fast enough to hop.
 const Duration kSoftProbeTimeout = Duration(milliseconds: 3000);
 
-Future<bool> _probeHttps(Uri endpoint) async {
+Future<EgressProbeResult?> _probeHttps(Uri endpoint) async {
   final client = HttpClient()
     ..connectionTimeout = kSoftProbeTimeout
     ..idleTimeout = kSoftProbeTimeout;
@@ -197,13 +227,12 @@ Future<bool> _probeHttps(Uri endpoint) async {
     final response = await request.close().timeout(kSoftProbeTimeout);
     if (_isGenerate204(endpoint)) {
       await response.drain<void>().timeout(kSoftProbeTimeout);
-      // Some captive endpoints return 204; others 200 with empty body.
-      return response.statusCode == HttpStatus.noContent ||
-          response.statusCode == HttpStatus.ok;
+      // 204/200 alone do not prove that traffic used the intended tunnel.
+      return null;
     }
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>().timeout(kSoftProbeTimeout);
-      return false;
+      return null;
     }
     final body = await response.transform(utf8.decoder).join().timeout(
       kSoftProbeTimeout,
@@ -213,10 +242,18 @@ Future<bool> _probeHttps(Uri endpoint) async {
         body,
         source: endpoint.host,
       );
-      if (parsed.ok) lastSoftProbeEgress = parsed;
-      return true;
+      if (parsed.ok && (parsed.ip ?? '').trim().isNotEmpty) return parsed;
+      return null;
     }
-    return false;
+    // Plain-IP endpoints (ifconfig.me/ip) still prove an egress address.
+    if (endpoint.path == '/ip' || endpoint.host.contains('ifconfig')) {
+      final parsed = EgressProbeResult.fromIfconfigStyle(
+        body,
+        source: endpoint.host,
+      );
+      if (parsed.ok && (parsed.ip ?? '').trim().isNotEmpty) return parsed;
+    }
+    return null;
   } finally {
     client.close(force: true);
   }

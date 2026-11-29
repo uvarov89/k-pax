@@ -101,6 +101,7 @@ CLIENT_EVENT_NAMES = frozenset(
         "connect_hang",
         "failover_try",
         "probe_fail",
+        "traffic_confirmed",
         "tunnel_drop",
         "disconnect",
         "update_fail",
@@ -121,6 +122,7 @@ CLIENT_EVENT_RU = {
     "tunnel_drop": "Туннель оборвался",
     "connect_hang": "Подключение зависло",
     "update_fail": "Обновление не удалось",
+    "traffic_confirmed": "Трафик через туннель подтверждён",
 }
 CLIENT_AUTOTEST_TIMEOUT = 3
 CLIENT_AUTOTEST_DEBOUNCE = 30

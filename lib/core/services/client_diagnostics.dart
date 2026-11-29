@@ -15,6 +15,7 @@ import 'package:pulse_vpn/core/models/tunnel_node.dart';
 const kDiagnosticsQueueCap = 200;
 
 /// Prefs key for unsent event batch (plain JSON list — no secrets).
+/// Brand-scoped at read/write time via [ClientDiagnostics._queuePrefsKey].
 const kDiagnosticsQueuePrefsKey = 'diagnostics_queue_v1';
 
 /// Settings / AppSettings key — default ON.
@@ -108,6 +109,7 @@ Map<String, Object?> buildDiagnosticsEvent({
   String? host,
   String? errorCode,
   String? error,
+  String? source,
   int? attempt,
   int? connectedMs,
   int? upTotal,
@@ -127,6 +129,7 @@ Map<String, Object?> buildDiagnosticsEvent({
   if (port != null && port > 0) map['port'] = port;
   if (host != null && host.isNotEmpty) map['host'] = host;
   if (errorCode != null && errorCode.isNotEmpty) map['error_code'] = errorCode;
+  if (source != null && source.isNotEmpty) map['source'] = source;
   if (error != null && error.isNotEmpty) {
     map['error'] = redactDiagnosticsError(error);
   }
@@ -186,6 +189,8 @@ class ClientDiagnostics with WidgetsBindingObserver {
   bool get enabled => _enabled;
   String get appVersion => _appVersion;
   int get queuedCount => _queue.length;
+
+  String get _queuePrefsKey => '${AppBrand.current.id}.$kDiagnosticsQueuePrefsKey';
 
   @visibleForTesting
   List<Map<String, Object?>> get debugQueue =>
@@ -260,6 +265,7 @@ class ClientDiagnostics with WidgetsBindingObserver {
     String? host,
     String? errorCode,
     Object? error,
+    String? source,
     int? attempt,
     int? connectedMs,
     int? upTotal,
@@ -280,6 +286,7 @@ class ClientDiagnostics with WidgetsBindingObserver {
       port: resolvedPort,
       host: resolvedHost,
       errorCode: errorCode,
+      source: source,
       error: error == null ? null : redactDiagnosticsError(error),
       attempt: attempt,
       connectedMs: connectedMs,
@@ -357,6 +364,19 @@ class ClientDiagnostics with WidgetsBindingObserver {
     );
   }
 
+  void logTrafficConfirmed(
+    TunnelNode node, {
+    int? attempt,
+    String? source,
+  }) {
+    logEvent(
+      event: 'traffic_confirmed',
+      node: node,
+      attempt: attempt,
+      source: source,
+    );
+  }
+
   void logTunnelDrop({
     TunnelNode? node,
     int? connectedMs,
@@ -414,7 +434,11 @@ class ClientDiagnostics with WidgetsBindingObserver {
   Future<void> _loadQueue() async {
     try {
       final prefs = await _prefsFactory();
-      final raw = prefs.getString(kDiagnosticsQueuePrefsKey);
+      var raw = prefs.getString(_queuePrefsKey);
+      // One-shot migration from pre-isolation queue (same device profile).
+      if (raw == null || raw.isEmpty) {
+        raw = prefs.getString(kDiagnosticsQueuePrefsKey);
+      }
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! List) return;
@@ -433,10 +457,12 @@ class ClientDiagnostics with WidgetsBindingObserver {
     try {
       final prefs = await _prefsFactory();
       if (_queue.isEmpty) {
+        await prefs.remove(_queuePrefsKey);
         await prefs.remove(kDiagnosticsQueuePrefsKey);
         return;
       }
-      await prefs.setString(kDiagnosticsQueuePrefsKey, jsonEncode(_queue));
+      await prefs.setString(_queuePrefsKey, jsonEncode(_queue));
+      await prefs.remove(kDiagnosticsQueuePrefsKey);
     } catch (_) {}
   }
 

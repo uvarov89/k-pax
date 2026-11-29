@@ -1,53 +1,80 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulse_vpn/core/services/egress_probe.dart';
 import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 
 void main() {
   test('first successful endpoint completes the round', () async {
     final called = <String>[];
-    await verifyTunnelConnectivity(
+    final result = await verifyTunnelConnectivity(
       settle: Duration.zero,
       attemptsPerEndpoint: 1,
       probe: (endpoint) async {
         called.add(endpoint.host);
-        return endpoint.host == 'www.gstatic.com';
+        if (endpoint.host != 'www.cloudflare.com') return null;
+        return const EgressProbeResult(
+          ok: true,
+          ip: '198.51.100.1',
+          countryCode: 'DE',
+        );
       },
     );
-    expect(called, contains('www.gstatic.com'));
+    expect(called, contains('www.cloudflare.com'));
+    expect(result.countryCode, 'DE');
   });
 
-  test('succeeds via Cloudflare when gstatic fails', () async {
-    await verifyTunnelConnectivity(
+  test('succeeds only when trace returns route-bound egress proof', () async {
+    final result = await verifyTunnelConnectivity(
       settle: Duration.zero,
       attemptsPerEndpoint: 1,
       probe: (endpoint) async {
-        return endpoint.host == 'www.cloudflare.com';
+        if (endpoint.host == 'www.gstatic.com') return null;
+        if (endpoint.host != 'www.cloudflare.com') return null;
+        return const EgressProbeResult(
+          ok: true,
+          ip: '198.51.100.2',
+          countryCode: 'FI',
+        );
       },
     );
+    expect(result.ip, '198.51.100.2');
   });
 
-  test('succeeds via cp.cloudflare generate_204 when others fail', () async {
-    await verifyTunnelConnectivity(
+  test('generate_204 without IP proof no longer marks tunnel connected', () async {
+    await expectLater(
+      verifyTunnelConnectivity(
       settle: Duration.zero,
       attemptsPerEndpoint: 1,
       probe: (endpoint) async {
-        return endpoint.host == 'cp.cloudflare.com';
-      },
+          if (endpoint.host == 'cp.cloudflare.com') {
+            return const EgressProbeResult(ok: false, source: 'generate_204');
+          }
+          return null;
+        },
+      ),
+      throwsA(isA<StateError>()),
     );
   });
 
   test('retries a second round after all endpoints fail once', () async {
     var rounds = 0;
-    await verifyTunnelConnectivity(
+    final result = await verifyTunnelConnectivity(
       settle: Duration.zero,
       attemptsPerEndpoint: 2,
       probe: (endpoint) async {
-        if (endpoint.host == 'www.gstatic.com') {
+        if (endpoint.host == 'www.cloudflare.com') {
           rounds++;
-          return rounds >= 2;
+          if (rounds >= 2) {
+            return const EgressProbeResult(
+              ok: true,
+              ip: '198.51.100.3',
+              countryCode: 'PL',
+            );
+          }
         }
-        return false;
+        return null;
       },
     );
+    expect(result.countryCode, 'PL');
     expect(rounds, greaterThanOrEqualTo(2));
   });
 
@@ -56,7 +83,7 @@ void main() {
       verifyTunnelConnectivity(
         settle: Duration.zero,
         attemptsPerEndpoint: 1,
-        probe: (_) async => false,
+        probe: (_) async => null,
       ),
       throwsA(isA<StateError>()),
     );

@@ -13,6 +13,35 @@
 namespace kpax_wfp {
 namespace {
 
+#ifdef APP_BRAND_XPLM
+constexpr wchar_t kRegPath[] = L"SOFTWARE\\X-Plm\\KillSwitch";
+DEFINE_GUID(kProviderGuid,
+            0xa7c01b01,
+            0x0001,
+            0x4b2e,
+            0x9f,
+            0x01,
+            0x57,
+            0x46,
+            0x50,
+            0x58,
+            0x50,
+            0x01);
+DEFINE_GUID(kSublayerGuid,
+            0xa7c01b02,
+            0x0001,
+            0x4b2e,
+            0x9f,
+            0x01,
+            0x57,
+            0x46,
+            0x50,
+            0x58,
+            0x50,
+            0x02);
+#else
+constexpr wchar_t kRegPath[] = L"SOFTWARE\\K-Pax\\KillSwitch";
+
 DEFINE_GUID(kProviderGuid,
             0xa7c01a01,
             0x0001,
@@ -37,8 +66,7 @@ DEFINE_GUID(kSublayerGuid,
             0x4b,
             0x53,
             0x02);
-
-constexpr wchar_t kRegPath[] = L"SOFTWARE\\K-Pax\\KillSwitch";
+#endif
 constexpr wchar_t kRegArmed[] = L"Armed";
 constexpr wchar_t kRegExe[] = L"ExePath";
 constexpr wchar_t kRegHeartbeat[] = L"HeartbeatUtc";
@@ -182,7 +210,13 @@ bool PermitAppId(const FWP_BYTE_BLOB* app_id, UINT16 layer) {
   filter.layerKey = layer == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                                : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
   filter.subLayerKey = kSublayerGuid;
-  filter.displayData.name = const_cast<wchar_t*>(L"K-Pax allow VPN process");
+  filter.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm allow VPN process"
+#else
+      L"K-Pax allow VPN process"
+#endif
+  );
   filter.action.type = FWP_ACTION_PERMIT;
   filter.weight.type = FWP_UINT8;
   filter.weight.uint8 = 15;
@@ -203,7 +237,13 @@ bool PermitLoopback(UINT16 layer) {
   filter.layerKey = layer == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                                : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
   filter.subLayerKey = kSublayerGuid;
-  filter.displayData.name = const_cast<wchar_t*>(L"K-Pax allow loopback");
+  filter.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm allow loopback"
+#else
+      L"K-Pax allow loopback"
+#endif
+  );
   filter.action.type = FWP_ACTION_PERMIT;
   filter.weight.type = FWP_UINT8;
   filter.weight.uint8 = 14;
@@ -219,7 +259,13 @@ bool BlockAll(UINT16 layer) {
   filter.layerKey = layer == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                                : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
   filter.subLayerKey = kSublayerGuid;
-  filter.displayData.name = const_cast<wchar_t*>(L"K-Pax block outbound");
+  filter.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm block outbound"
+#else
+      L"K-Pax block outbound"
+#endif
+  );
   filter.action.type = FWP_ACTION_BLOCK;
   filter.weight.type = FWP_UINT8;
   filter.weight.uint8 = 1;
@@ -230,9 +276,23 @@ bool BlockAll(UINT16 layer) {
   return AddFilter(filter);
 }
 
+std::wstring CurrentProcessPath() {
+  wchar_t buf[MAX_PATH] = {};
+  const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH) return L"";
+  return buf;
+}
+
 bool InstallFiltersForExe(const std::wstring& vpn_exe_path) {
   if (vpn_exe_path.empty()) return false;
-  ClearFiltersUnlocked();
+
+  // Close any previous local engine handle before opening a transactional one.
+  if (g_engine != nullptr) {
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
+  }
+  g_filter_ids.clear();
+  g_active = false;
 
   DWORD st = FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr,
                              &g_engine);
@@ -241,43 +301,103 @@ bool InstallFiltersForExe(const std::wstring& vpn_exe_path) {
     return false;
   }
 
+  // Atomic replace: abort rolls back provider/filter adds so we never leave a
+  // BLOCK-without-permit window visible to the stack.
+  st = FwpmTransactionBegin0(g_engine, 0);
+  if (st != ERROR_SUCCESS) {
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
+    return false;
+  }
+
+  // Remove prior brand-scoped filters inside the same transaction.
+  FwpmSubLayerDeleteByKey0(g_engine, &kSublayerGuid);
+  FwpmProviderDeleteByKey0(g_engine, &kProviderGuid);
+
   FWPM_PROVIDER0 provider{};
   provider.providerKey = kProviderGuid;
-  provider.displayData.name = const_cast<wchar_t*>(L"K-Pax WFP provider");
+  provider.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm WFP provider"
+#else
+      L"K-Pax WFP provider"
+#endif
+  );
   provider.flags = FWPM_PROVIDER_FLAG_PERSISTENT;
   st = FwpmProviderAdd0(g_engine, &provider, nullptr);
   if (st != ERROR_SUCCESS && st != FWP_E_ALREADY_EXISTS) {
-    ClearFiltersUnlocked();
+    FwpmTransactionAbort0(g_engine);
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
     return false;
   }
 
   FWPM_SUBLAYER0 sublayer{};
   sublayer.subLayerKey = kSublayerGuid;
-  sublayer.displayData.name = const_cast<wchar_t*>(L"K-Pax kill switch");
+  sublayer.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm kill switch"
+#else
+      L"K-Pax kill switch"
+#endif
+  );
   sublayer.providerKey = const_cast<GUID*>(&kProviderGuid);
   sublayer.flags = FWPM_SUBLAYER_FLAG_PERSISTENT;
   sublayer.weight = 0x200;
   st = FwpmSubLayerAdd0(g_engine, &sublayer, nullptr);
   if (st != ERROR_SUCCESS && st != FWP_E_ALREADY_EXISTS) {
-    ClearFiltersUnlocked();
+    FwpmTransactionAbort0(g_engine);
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
     return false;
   }
 
-  FWP_BYTE_BLOB* app_id = nullptr;
-  st = FwpmGetAppIdFromFileName0(vpn_exe_path.c_str(), &app_id);
-  if (st != ERROR_SUCCESS || app_id == nullptr) {
-    ClearFiltersUnlocked();
+  FWP_BYTE_BLOB* vpn_app_id = nullptr;
+  st = FwpmGetAppIdFromFileName0(vpn_exe_path.c_str(), &vpn_app_id);
+  if (st != ERROR_SUCCESS || vpn_app_id == nullptr) {
+    FwpmTransactionAbort0(g_engine);
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
     return false;
   }
 
-  const bool ok = PermitAppId(app_id, 4) && PermitAppId(app_id, 6) &&
-                  PermitLoopback(4) && PermitLoopback(6) && BlockAll(4) &&
-                  BlockAll(6);
-  FwpmFreeMemory0(reinterpret_cast<void**>(&app_id));
+  // Permit VPN transport (sing-box) AND the UI process so SoftProbe / updates
+  // that leave the Flutter process are not blackholed while KS is armed.
+  const std::wstring ui_path = CurrentProcessPath();
+  FWP_BYTE_BLOB* ui_app_id = nullptr;
+  if (!ui_path.empty() && ui_path != vpn_exe_path) {
+    FwpmGetAppIdFromFileName0(ui_path.c_str(), &ui_app_id);
+  }
+
+  bool ok = PermitAppId(vpn_app_id, 4) && PermitAppId(vpn_app_id, 6);
+  if (ok && ui_app_id != nullptr) {
+    ok = PermitAppId(ui_app_id, 4) && PermitAppId(ui_app_id, 6);
+  }
+  ok = ok && PermitLoopback(4) && PermitLoopback(6) && BlockAll(4) &&
+       BlockAll(6);
+
+  FwpmFreeMemory0(reinterpret_cast<void**>(&vpn_app_id));
+  if (ui_app_id != nullptr) {
+    FwpmFreeMemory0(reinterpret_cast<void**>(&ui_app_id));
+  }
+
   if (!ok) {
-    ClearFiltersUnlocked();
+    FwpmTransactionAbort0(g_engine);
+    g_filter_ids.clear();
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
     return false;
   }
+
+  st = FwpmTransactionCommit0(g_engine);
+  if (st != ERROR_SUCCESS) {
+    FwpmTransactionAbort0(g_engine);
+    g_filter_ids.clear();
+    FwpmEngineClose0(g_engine);
+    g_engine = nullptr;
+    return false;
+  }
+
   // Keep engine handle open while process lives; filters are persistent so
   // they remain after process exit / crash (fail-closed).
   g_active = true;

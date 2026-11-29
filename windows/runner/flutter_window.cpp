@@ -168,7 +168,7 @@ bool FlutterWindow::OnCreate() {
       });
 
   // Experimental WFP kill switch (default OFF in Dart). Persistent filters +
-  // HKLM Armed registry + optional KpaxWfpWatchdog service = fail-closed on
+  // Brand-scoped HKLM Armed registry + optional watchdog service = fail-closed on
   // UI/engine crash. Only explicit disableKillSwitch / uninstall clears.
   wfp_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(

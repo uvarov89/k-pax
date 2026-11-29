@@ -107,7 +107,7 @@ void main() {
     expect(event['attempt'], 3);
     expect(event['host'], 'de.example');
     expect(event['port'], 443);
-    expect(kConnectHangTimeout, const Duration(seconds: 70));
+    expect(kConnectHangTimeout, const Duration(seconds: 55));
   });
 
   test('logConnectHang enqueues once and marks urgent flush path', () async {

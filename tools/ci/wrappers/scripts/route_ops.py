@@ -99,24 +99,38 @@ def load_env():
     return {k.strip():v.strip().strip('"') for l in Path("/etc/k-pax/ci-e2e.env").read_text().splitlines()
          if "=" in l and not l.lstrip().startswith("#") for k,v in [l.split("=",1)]}
 
-def probe(label,host,port,sni,pbk,sid,uid,expected):
+def probe(label,host,port,sni,pbk,sid,uid,expected,requested_target):
+    # Labels must encode the requested exit; mismatch is a hard FAIL (no silent
+    # acceptance of a parallel/other-country run).
+    if f"-{requested_target}" not in label and not label.startswith(
+            f"direct-{requested_target}"):
+        print("PROBE",label,"FAIL label/target mismatch want="+requested_target,flush=True)
+        return False
     with contextlib.redirect_stdout(io.StringIO()):
         status,detail=softprobe_one(label,host,port,sni,pbk,sid,uid,expected)
     ok=status=="OK" and detail in ("HTTP 204 egress="+expected,"HTTP 200 egress="+expected)
-    print("PROBE",label,"OK" if ok else "FAIL",flush=True)
+    if ok and expected and f"egress={expected}" not in detail:
+        ok=False
+    print("PROBE",label,"OK" if ok else "FAIL",detail if not ok else "",flush=True)
     return ok
 
 def test_target(t,e):
     ip,port=EXITS[t]; pre="E2E_"+t.upper()+"_"; uid=e["E2E_UUID"]
-    results={"direct":probe("direct-"+t,ip,443,e[pre+"SNI"],e[pre+"PBK"],e[pre+"SID"],uid,ip)}
+    print("REQUESTED_TARGET="+t,flush=True)
+    print("EXPECTED_EGRESS_IP="+ip,flush=True)
+    results={"direct":probe("direct-"+t,ip,443,e[pre+"SNI"],e[pre+"PBK"],e[pre+"SID"],uid,ip,t)}
     for f,addr in FRONTS.items():
-        results[f]=probe(f+"-"+t,addr,port,e["E2E_FRONT_SNI"],e["E2E_FRONT_PBK"],e["E2E_FRONT_SID"],uid,ip)
+        results[f]=probe(f+"-"+t,addr,port,e["E2E_FRONT_SNI"],e["E2E_FRONT_PBK"],e["E2E_FRONT_SID"],uid,ip,t)
+    # Cancelled / empty result sets must never count as success.
+    if not results or any(v is None for v in results.values()):
+        raise ValueError("incomplete probe matrix")
     return results
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument("action",choices=["audit","plan","apply"])
     p.add_argument("target",choices=list(EXITS)); p.add_argument("digest",nargs="?",default=""); a=p.parse_args()
     e=load_env()
+    print("ROUTE_OPS action="+a.action+" target="+a.target,flush=True)
     nodes=list(FRONTS)+([a.target] if a.action=="audit" else list(EXITS))
     s={k:remote(k,SNAP) for k in nodes}; dest=inbound(s[a.target],443)
     for f in FRONTS:

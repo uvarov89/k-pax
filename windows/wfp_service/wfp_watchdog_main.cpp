@@ -4,7 +4,7 @@
 //
 // Build (from Developer PowerShell):
 //   cl /EHsc /O2 wfp_watchdog_main.cpp /link fwpuclnt.lib rpcrt4.lib advapi32.lib
-// Install (elevated): sc create KpaxWfpWatchdog binPath= "C:\...\wfp_watchdog.exe" start= auto
+// Install (elevated): sc create <Brand>WfpWatchdog binPath= "C:\...\wfp_watchdog.exe" start= auto
 //
 // This file is compiled into a separate binary; not linked into the Flutter runner.
 
@@ -25,15 +25,25 @@ SERVICE_STATUS_HANDLE g_status_handle = nullptr;
 SERVICE_STATUS g_status{};
 HANDLE g_stop_event = nullptr;
 
+#ifdef APP_BRAND_XPLM
+DEFINE_GUID(kProviderGuid,
+            0xa7c01b01, 0x0001, 0x4b2e, 0x9f, 0x01, 0x57, 0x46, 0x50, 0x58, 0x50,
+            0x01);
+DEFINE_GUID(kSublayerGuid,
+            0xa7c01b02, 0x0001, 0x4b2e, 0x9f, 0x01, 0x57, 0x46, 0x50, 0x58, 0x50,
+            0x02);
+constexpr wchar_t kRegPath[] = L"SOFTWARE\\X-Plm\\KillSwitch";
+constexpr wchar_t kServiceName[] = L"XPlmWfpWatchdog";
+#else
 DEFINE_GUID(kProviderGuid,
             0xa7c01a01, 0x0001, 0x4b2e, 0x9f, 0x01, 0x57, 0x46, 0x50, 0x4b, 0x53,
             0x01);
 DEFINE_GUID(kSublayerGuid,
             0xa7c01a02, 0x0001, 0x4b2e, 0x9f, 0x01, 0x57, 0x46, 0x50, 0x4b, 0x53,
             0x02);
-
 constexpr wchar_t kRegPath[] = L"SOFTWARE\\K-Pax\\KillSwitch";
 constexpr wchar_t kServiceName[] = L"KpaxWfpWatchdog";
+#endif
 
 bool ReadArmed(std::wstring* exe) {
   HKEY key = nullptr;
@@ -120,31 +130,35 @@ bool Reassert(const std::wstring& exe) {
     FwpmEngineClose0(engine);
     return true;
   }
-  ClearExisting(engine);
-  FwpmEngineClose0(engine);
-
-  // Shell out to the same persistent install logic via a tiny helper path:
-  // For the watchdog we re-create provider/sublayer/block filters by invoking
-  // the shared install sequence inline (duplicated minimally for service binary).
-  // Full shared library would be preferred; keep self-contained for SCM.
-  // Call into a re-open + mark — actual filter rebuild is done by launching
-  // the main app with --wfp-reassert is too heavy; install block-only if exe known.
-  // Use FwpmGetAppIdFromFileName + persistent filters (same as runner).
-  if (FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &engine) !=
-          ERROR_SUCCESS ||
-      engine == nullptr) {
+  // Atomic reassert: delete + recreate inside one WFP transaction so we never
+  // publish BLOCK without matching transport permits.
+  if (FwpmTransactionBegin0(engine, 0) != ERROR_SUCCESS) {
+    FwpmEngineClose0(engine);
     return false;
   }
+  ClearExisting(engine);
 
   FWPM_PROVIDER0 provider{};
   provider.providerKey = kProviderGuid;
-  provider.displayData.name = const_cast<wchar_t*>(L"K-Pax WFP provider");
+  provider.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm WFP provider"
+#else
+      L"K-Pax WFP provider"
+#endif
+  );
   provider.flags = FWPM_PROVIDER_FLAG_PERSISTENT;
   FwpmProviderAdd0(engine, &provider, nullptr);
 
   FWPM_SUBLAYER0 sublayer{};
   sublayer.subLayerKey = kSublayerGuid;
-  sublayer.displayData.name = const_cast<wchar_t*>(L"K-Pax kill switch");
+  sublayer.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+      L"X-Plm kill switch"
+#else
+      L"K-Pax kill switch"
+#endif
+  );
   sublayer.providerKey = const_cast<GUID*>(&kProviderGuid);
   sublayer.flags = FWPM_SUBLAYER_FLAG_PERSISTENT;
   sublayer.weight = 0x200;
@@ -153,30 +167,52 @@ bool Reassert(const std::wstring& exe) {
   FWP_BYTE_BLOB* app_id = nullptr;
   if (FwpmGetAppIdFromFileName0(exe.c_str(), &app_id) != ERROR_SUCCESS ||
       app_id == nullptr) {
-    ClearExisting(engine);
+    FwpmTransactionAbort0(engine);
     FwpmEngineClose0(engine);
     return false;
   }
 
-  auto add_permit_app = [&](UINT16 v) {
+  // Permit sibling UI binary next to sing-box.exe (brand-specific name).
+  std::wstring ui_exe;
+  const size_t slash = exe.find_last_of(L"\\/");
+  if (slash != std::wstring::npos) {
+#ifdef APP_BRAND_XPLM
+    ui_exe = exe.substr(0, slash + 1) + L"XPlm.exe";
+#else
+    ui_exe = exe.substr(0, slash + 1) + L"KPax.exe";
+#endif
+  }
+  FWP_BYTE_BLOB* ui_id = nullptr;
+  if (!ui_exe.empty() && ui_exe != exe) {
+    FwpmGetAppIdFromFileName0(ui_exe.c_str(), &ui_id);
+  }
+
+  auto add_permit_app = [&](FWP_BYTE_BLOB* id, UINT16 v) {
+    if (id == nullptr) return false;
     FWPM_FILTER0 f{};
     FWPM_FILTER_CONDITION0 c{};
     c.fieldKey = FWPM_CONDITION_ALE_APP_ID;
     c.matchType = FWP_MATCH_EQUAL;
     c.conditionValue.type = FWP_BYTE_BLOB_TYPE;
-    c.conditionValue.byteBlob = app_id;
+    c.conditionValue.byteBlob = id;
     f.layerKey = v == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                         : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
     f.subLayerKey = kSublayerGuid;
-    f.displayData.name = const_cast<wchar_t*>(L"K-Pax allow VPN process");
+    f.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+        L"X-Plm allow VPN process"
+#else
+        L"K-Pax allow VPN process"
+#endif
+    );
     f.action.type = FWP_ACTION_PERMIT;
     f.weight.type = FWP_UINT8;
     f.weight.uint8 = 15;
     f.numFilterConditions = 1;
     f.filterCondition = &c;
     f.flags = FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT | FWPM_FILTER_FLAG_PERSISTENT;
-    UINT64 id = 0;
-    return FwpmFilterAdd0(engine, &f, nullptr, &id) == ERROR_SUCCESS;
+    UINT64 fid = 0;
+    return FwpmFilterAdd0(engine, &f, nullptr, &fid) == ERROR_SUCCESS;
   };
   auto add_loopback = [&](UINT16 v) {
     FWPM_FILTER0 f{};
@@ -188,7 +224,13 @@ bool Reassert(const std::wstring& exe) {
     f.layerKey = v == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                         : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
     f.subLayerKey = kSublayerGuid;
-    f.displayData.name = const_cast<wchar_t*>(L"K-Pax allow loopback");
+    f.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+        L"X-Plm allow loopback"
+#else
+        L"K-Pax allow loopback"
+#endif
+    );
     f.action.type = FWP_ACTION_PERMIT;
     f.weight.type = FWP_UINT8;
     f.weight.uint8 = 14;
@@ -203,7 +245,13 @@ bool Reassert(const std::wstring& exe) {
     f.layerKey = v == 4 ? FWPM_LAYER_ALE_AUTH_CONNECT_V4
                         : FWPM_LAYER_ALE_AUTH_CONNECT_V6;
     f.subLayerKey = kSublayerGuid;
-    f.displayData.name = const_cast<wchar_t*>(L"K-Pax block outbound");
+    f.displayData.name = const_cast<wchar_t*>(
+#ifdef APP_BRAND_XPLM
+        L"X-Plm block outbound"
+#else
+        L"K-Pax block outbound"
+#endif
+    );
     f.action.type = FWP_ACTION_BLOCK;
     f.weight.type = FWP_UINT8;
     f.weight.uint8 = 1;
@@ -212,14 +260,27 @@ bool Reassert(const std::wstring& exe) {
     return FwpmFilterAdd0(engine, &f, nullptr, &id) == ERROR_SUCCESS;
   };
 
-  const bool ok = add_permit_app(4) && add_permit_app(6) && add_loopback(4) &&
-                  add_loopback(6) && add_block(4) && add_block(6);
+  bool ok = add_permit_app(app_id, 4) && add_permit_app(app_id, 6);
+  if (ok && ui_id != nullptr) {
+    ok = add_permit_app(ui_id, 4) && add_permit_app(ui_id, 6);
+  }
+  ok = ok && add_loopback(4) && add_loopback(6) && add_block(4) && add_block(6);
   FwpmFreeMemory0(reinterpret_cast<void**>(&app_id));
+  if (ui_id != nullptr) {
+    FwpmFreeMemory0(reinterpret_cast<void**>(&ui_id));
+  }
   if (!ok) {
-    ClearExisting(engine);
+    FwpmTransactionAbort0(engine);
+    FwpmEngineClose0(engine);
+    return false;
+  }
+  if (FwpmTransactionCommit0(engine) != ERROR_SUCCESS) {
+    FwpmTransactionAbort0(engine);
+    FwpmEngineClose0(engine);
+    return false;
   }
   FwpmEngineClose0(engine);
-  return ok;
+  return true;
 }
 
 void Report(DWORD state, DWORD exit_code = NO_ERROR) {

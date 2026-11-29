@@ -27,7 +27,9 @@ void main() {
 
   test('MockVpnService SoftProbe success is default', () async {
     final service = MockVpnService(connectDelayMs: 0);
-    await service.verifyConnectivity();
+    final result = await service.verifyConnectivity();
     expect(service.verifyCalls, 1);
+    expect(result.ok, isTrue);
+    expect(result.ip, isNotEmpty);
   });
 }

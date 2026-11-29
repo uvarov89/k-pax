@@ -55,5 +55,8 @@ add_executable(wfp_watchdog
   "../wfp_service/wfp_watchdog_main.cpp"
 )
 target_compile_definitions(wfp_watchdog PRIVATE "NOMINMAX")
+if(DEFINED ENV{APP_BRAND} AND "$ENV{APP_BRAND}" STREQUAL "xplm")
+  target_compile_definitions(wfp_watchdog PRIVATE APP_BRAND_XPLM)
+endif()
 target_compile_options(wfp_watchdog PRIVATE /utf-8)
 target_link_libraries(wfp_watchdog PRIVATE "fwpuclnt.lib" "rpcrt4.lib" "advapi32.lib")

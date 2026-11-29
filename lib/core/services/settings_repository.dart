@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/split_tunnel.dart';
@@ -13,6 +14,11 @@ import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 class SettingsRepository {
   /// Widget tests on Windows: Keystore/DPAPI plugin calls can hang the isolate.
   static bool preferPlaintextForTests = false;
+
+  /// Brand-scoped storage key. Prevents K-Pax/X-Plm collisions when both apps
+  /// share a Windows user profile / credential store. Legacy unprefixed keys
+  /// remain readable as a one-shot migration (no user data deletion).
+  static String brandKey(String key) => '${AppBrand.current.id}.$key';
 
   static const _kLanguage = 'language';
   static const _kTheme = 'theme';
@@ -87,6 +93,9 @@ class SettingsRepository {
   Future<String?> _secureRead(String key) async {
     if (preferPlaintextForTests) return null;
     try {
+      final branded = await _secure.read(key: brandKey(key)).timeout(_secureTimeout);
+      if (branded != null && branded.isNotEmpty) return branded;
+      // Migration: pre-isolation keys (do not delete until rewritten).
       return await _secure.read(key: key).timeout(_secureTimeout);
     } catch (_) {
       return null;
@@ -97,12 +106,21 @@ class SettingsRepository {
     if (preferPlaintextForTests) {
       throw StateError('plaintext-only test host');
     }
-    await _secure.write(key: key, value: value).timeout(_secureTimeout);
+    await _secure.write(key: brandKey(key), value: value).timeout(_secureTimeout);
+    // Best-effort drop of the legacy unscoped key after a successful brand write.
+    try {
+      await _secure.delete(key: key).timeout(_secureTimeout);
+    } catch (_) {}
   }
 
   Future<void> _secureDelete(String key) async {
     if (preferPlaintextForTests) return;
-    await _secure.delete(key: key).timeout(_secureTimeout);
+    try {
+      await _secure.delete(key: brandKey(key)).timeout(_secureTimeout);
+    } catch (_) {}
+    try {
+      await _secure.delete(key: key).timeout(_secureTimeout);
+    } catch (_) {}
   }
 
   T _enumAt<T extends Enum>(List<T> values, int? index, T fallback) {

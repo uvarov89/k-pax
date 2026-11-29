@@ -21,7 +21,6 @@ import 'package:pulse_vpn/core/services/subscription_link.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
 import 'package:pulse_vpn/core/services/egress_probe.dart';
-import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 import 'package:pulse_vpn/core/services/windows_platform.dart';
 import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 
@@ -1632,8 +1631,9 @@ class VpnController extends ChangeNotifier {
       );
     }
     final verifier = _service as TunnelConnectivityVerifier;
+    EgressProbeResult? egress;
     try {
-      await verifier.verifyConnectivity();
+      egress = await verifier.verifyConnectivity();
     } catch (error) {
       _lastStartWasProbeFail = true;
       lastEgress = null;
@@ -1643,21 +1643,33 @@ class VpnController extends ChangeNotifier {
       } catch (_) {}
       rethrow;
     }
-    // Capture structured SoftProbe egress for Auto subtitle / scoring (B1).
-    lastEgress = lastSoftProbeEgress;
-    if (lastEgress != null) {
-      final score = SmartConnectScorer.score(
-        egress: lastEgress,
-        expectedCountryCode: node.countryId,
+    // Keep only the current connection attempt's egress proof.
+    lastEgress = egress;
+    final score = SmartConnectScorer.score(
+      egress: lastEgress,
+      expectedCountryCode: node.countryId,
+    );
+    // Fail closed: no Connected without IP-bound SoftProbe (country alone ≠ proof).
+    if (score <= -1000 ||
+        lastEgress == null ||
+        !lastEgress!.ok ||
+        (lastEgress!.ip ?? '').trim().isEmpty) {
+      _lastStartWasProbeFail = true;
+      lastEgress = null;
+      final error = StateError(
+        'SoftProbe egress inconclusive — refusing Connected',
       );
-      if (score <= -1000) {
-        _lastStartWasProbeFail = true;
-        try {
-          await _service.disconnect();
-        } catch (_) {}
-        throw StateError('SoftProbe egress inconclusive — refusing Connected');
-      }
+      _diagnostics.logProbeFail(node, error, attempt: _diagAttempt);
+      try {
+        await _service.disconnect();
+      } catch (_) {}
+      throw error;
     }
+    _diagnostics.logTrafficConfirmed(
+      node,
+      attempt: _diagAttempt,
+      source: lastEgress!.source,
+    );
     connectedNode = node;
   }
 

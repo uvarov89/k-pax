@@ -2,11 +2,12 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/server_location.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
+import 'package:pulse_vpn/core/services/egress_probe.dart';
 
 /// Post-connect data-plane check. Production engines and [MockVpnService] implement
 /// this so Connected is never claimed without SoftProbe (P1.2).
 abstract interface class TunnelConnectivityVerifier {
-  Future<void> verifyConnectivity();
+  Future<EgressProbeResult> verifyConnectivity();
 }
 
 /// Optional native settings support, separate from the tunnel contract.
@@ -136,11 +137,18 @@ class MockVpnService implements VpnService, TunnelConnectivityVerifier {
   }
 
   @override
-  Future<void> verifyConnectivity() async {
+  Future<EgressProbeResult> verifyConnectivity() async {
     verifyCalls++;
     if (probeShouldFail) {
       throw StateError('SoftProbe inconclusive — refusing Connected');
     }
+    // IP-bound proof only — omit country so callers with expected country
+    // codes are not false-failed by a hard-coded mock location.
+    return const EgressProbeResult(
+      ok: true,
+      ip: '203.0.113.10',
+      source: 'mock-softprobe',
+    );
   }
 
   @override

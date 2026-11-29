@@ -112,7 +112,10 @@ try:
     for label, events in (
         ("connect_attempt_events", ("connect_start", "connect_attempt", "vpn_connect")),
         ("tunnel_ok_events", ("connect_ok", "tunnel_up", "vpn_connected")),
-        ("traffic_confirmed_events", ("softprobe_ok", "traffic_ok", "egress_ok")),
+        (
+            "traffic_confirmed_events",
+            ("traffic_confirmed", "softprobe_ok", "traffic_ok", "egress_ok"),
+        ),
     ):
         q = ",".join("?" for _ in events)
         n = conn.execute(

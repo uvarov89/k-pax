@@ -38,3 +38,14 @@ jobs:
       - run: bash tools/ci/tests/test_config_ops_args.sh
       - run: python3 -m unittest discover -s tools/ci/tests -p 'test_config_resolver.py' -v
       - run: bash -n tools/ci/config_ops_runner.sh
+      - run: bash -n tools/ci/stage_prepare.sh
+      - run: bash tools/ci/tests/test_stage_prepare.sh
+      - name: gateway correlation contract
+        run: |
+          set -euo pipefail
+          grep -q 'kpax-ops-correlation' .github/workflows/ops-gateway.yml
+          grep -q 'run correlation failed' .github/workflows/ops-gateway.yml
+          grep -q 'fp-' .github/workflows/ops-gateway.yml
+          grep -q '15 \* 60 \* 1000' .github/workflows/ops-gateway.yml
+          grep -q 'stat -c %U /tmp/kpax-ci-stage' tools/ci/config_ops_runner.sh
+      - run: python3 -m unittest tools.ci.tests.test_ops_replay -v

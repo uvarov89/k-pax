@@ -1,9 +1,9 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'package:pulse_vpn/app/brand/app_brand.dart';
-import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
 import 'package:pulse_vpn/app/theme/xplm_colors.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 
@@ -59,52 +59,52 @@ class ConnectButton extends StatelessWidget {
             XplmColors.neonDeep,
           ];
         } else {
-          ringColor = NordColors.accent;
-          fillColor = NordColors.accentDim;
+          ringColor = KpaxViewColors.accent;
+          fillColor = KpaxViewColors.accentDim;
           glowColor = ringColor;
-          fillGradient = const [Color(0xFF4AE8A8), NordColors.accentDim];
+          fillGradient = [Color(0xFF4AE8A8), KpaxViewColors.accentDim];
         }
         label = disconnectLabel;
       case VpnConnectionState.connecting:
-        ringColor = xplm ? XplmColors.cyan : NordColors.connecting;
+        ringColor = xplm ? XplmColors.cyan : KpaxViewColors.connecting;
         fillColor = xplm
             ? XplmColors.disconnectFill
             : (isDark
-                ? NordColors.disconnectFill
-                : NordColors.lightDisconnectFill);
+                  ? KpaxViewColors.disconnectFill
+                  : KpaxViewColors.lightDisconnectFill);
         glowColor = ringColor;
         fillGradient = null;
         // Tap cancels — show disconnect so the control is not a dead spinner.
         label = disconnectLabel;
       case VpnConnectionState.disconnecting:
-        ringColor = xplm ? XplmColors.cyan : NordColors.connecting;
+        ringColor = xplm ? XplmColors.cyan : KpaxViewColors.connecting;
         fillColor = xplm
             ? XplmColors.disconnectFill
             : (isDark
-                ? NordColors.disconnectFill
-                : NordColors.lightDisconnectFill);
+                  ? KpaxViewColors.disconnectFill
+                  : KpaxViewColors.lightDisconnectFill);
         glowColor = ringColor;
         fillGradient = null;
         label = disconnectingLabel;
       case VpnConnectionState.error:
-        ringColor = xplm ? XplmColors.danger : NordColors.danger;
+        ringColor = xplm ? XplmColors.danger : KpaxViewColors.danger;
         fillColor = xplm
             ? XplmColors.disconnectFill
             : (isDark
-                ? NordColors.disconnectFill
-                : NordColors.lightDisconnectFill);
+                  ? KpaxViewColors.disconnectFill
+                  : KpaxViewColors.lightDisconnectFill);
         glowColor = ringColor;
         fillGradient = null;
         label = retryLabel;
       case VpnConnectionState.disconnected:
         ringColor = xplm
             ? XplmColors.cyan
-            : (isDark ? NordColors.cyan : NordColors.cyanDim);
+            : (isDark ? KpaxViewColors.cyan : KpaxViewColors.cyanDim);
         fillColor = xplm
             ? XplmColors.disconnectFill
             : (isDark
-                ? NordColors.disconnectFill
-                : NordColors.lightDisconnectFill);
+                  ? KpaxViewColors.disconnectFill
+                  : KpaxViewColors.lightDisconnectFill);
         glowColor = ringColor;
         fillGradient = xplm
             ? const [Color(0xFF1A3A6A), XplmColors.disconnectFill]
@@ -115,10 +115,10 @@ class ConnectButton extends StatelessWidget {
     final labelColor = connected
         ? (xplm ? XplmColors.onNeon : Colors.white)
         : (xplm
-            ? XplmColors.ink
-            : (isDark
-                ? NordColors.textPrimary
-                : NordColors.lightTextPrimary));
+              ? XplmColors.ink
+              : (isDark
+                    ? KpaxViewColors.textPrimary
+                    : KpaxViewColors.lightTextPrimary));
 
     return Semantics(
       button: true,

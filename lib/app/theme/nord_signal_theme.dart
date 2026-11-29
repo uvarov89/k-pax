@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:pulse_vpn/app/brand/app_brand.dart';
-import 'package:pulse_vpn/app/theme/kpax_space_background.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:pulse_vpn/app/theme/xplm_colors.dart';
 import 'package:pulse_vpn/app/theme/xplm_paper_background.dart';
 import 'package:pulse_vpn/core/models/app_settings.dart';
@@ -328,7 +329,7 @@ class NordBackground extends StatelessWidget {
         child: child,
       );
     }
-    return KpaxSpaceBackground(child: child);
+    return KpaxEarthBackground(home: false, child: child);
   }
 }
 
@@ -353,14 +354,14 @@ class KpaxCard extends StatelessWidget {
     final radius = BorderRadius.circular(xplm ? 18 : 16);
     final surface = xplm
         ? XplmColors.surface.withValues(alpha: 0.9)
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
     final border = xplm
         ? (glow
               ? XplmColors.cyan.withValues(alpha: 0.7)
               : XplmColors.cyan.withValues(alpha: 0.28))
         : (glow
-              ? NordColors.cyan.withValues(alpha: 0.35)
-              : (isDark ? NordColors.border : NordColors.lightBorder));
+              ? KpaxViewColors.cyan.withValues(alpha: 0.35)
+              : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder));
     final box = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -375,7 +376,7 @@ class KpaxCard extends StatelessWidget {
             ),
           if (glow && isDark && !xplm)
             BoxShadow(
-              color: NordColors.cyan.withValues(alpha: 0.12),
+              color: KpaxViewColors.cyan.withValues(alpha: 0.12),
               blurRadius: 24,
               spreadRadius: 0,
             ),

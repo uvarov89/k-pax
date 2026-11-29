@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -75,11 +76,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openProfile() {
     // X-Plm: top-right person → Account (subscription). Bottom tab 3 is «Ещё».
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const AccountScreen(),
-      ),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
   }
 
   Future<void> _onConnectPressed(VpnController controller) async {
@@ -177,10 +176,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = controller.strings;
     final account = controller.account;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? NordColors.textMuted : NordColors.lightTextMuted;
+    final muted = isDark
+        ? KpaxViewColors.textMuted
+        : KpaxViewColors.lightTextMuted;
     final secondary = isDark
-        ? NordColors.textSecondary
-        : NordColors.lightTextSecondary;
+        ? KpaxViewColors.textSecondary
+        : KpaxViewColors.lightTextSecondary;
 
     if (AppBrand.current.isXplm) {
       final body = XplmHomeLayout(
@@ -367,7 +368,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   // Fixed slot so the connect button never jumps when
                                   // connected details appear above it.
                                   SizedBox(
-                                    height: controller.connectionState ==
+                                    height:
+                                        controller.connectionState ==
                                             VpnConnectionState.error
                                         ? 150
                                         : 118,
@@ -378,13 +380,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                         Text(
                                           controller.statusLine,
                                           textAlign: TextAlign.center,
-                                          maxLines: controller.connectionState ==
+                                          maxLines:
+                                              controller.connectionState ==
                                                   VpnConnectionState.error
                                               ? 5
                                               : 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: controller.connectionState ==
+                                            fontSize:
+                                                controller.connectionState ==
                                                     VpnConnectionState.error
                                                 ? 14
                                                 : 18,
@@ -392,10 +396,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                             color: controller.isConnected
                                                 ? (AppBrand.current.isXplm
                                                       ? XplmColors.ok
-                                                      : NordColors.accent)
+                                                      : KpaxViewColors.accent)
                                                 : controller.connectionState ==
                                                       VpnConnectionState.error
-                                                ? NordColors.danger
+                                                ? KpaxViewColors.danger
                                                 : secondary,
                                           ),
                                         ),
@@ -411,7 +415,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                               color:
                                                   (AppBrand.current.isXplm
                                                           ? XplmColors.cyan
-                                                          : NordColors.accent)
+                                                          : KpaxViewColors
+                                                                .accent)
                                                       .withValues(alpha: 0.9),
                                             ),
                                           ),
@@ -609,7 +614,7 @@ class _PlanBadge extends StatelessWidget {
           ? const Color(0xFFB45309).withValues(alpha: 0.25)
           : (xplm
                 ? XplmColors.accentSoft
-                : NordColors.accentDim.withValues(alpha: 0.35)),
+                : KpaxViewColors.accentDim.withValues(alpha: 0.35)),
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,
@@ -627,8 +632,8 @@ class _PlanBadge extends StatelessWidget {
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: warning
-                      ? NordColors.connecting
-                      : (xplm ? XplmColors.cyan : NordColors.accent),
+                      ? KpaxViewColors.connecting
+                      : (xplm ? XplmColors.cyan : KpaxViewColors.accent),
                 ),
               ),
             ),
@@ -666,19 +671,19 @@ class _SubscriptionBanner extends StatelessWidget {
         color: danger
             ? (xplm
                   ? XplmColors.danger.withValues(alpha: 0.18)
-                  : NordColors.danger.withValues(alpha: 0.16))
+                  : KpaxViewColors.danger.withValues(alpha: 0.16))
             : (xplm
                   ? XplmColors.cyan.withValues(alpha: 0.12)
-                  : NordColors.cyan.withValues(alpha: 0.10)),
+                  : KpaxViewColors.cyan.withValues(alpha: 0.10)),
         borderRadius: BorderRadius.circular(AppLayout.radiusCard),
         border: Border.all(
           color: danger
               ? (xplm
                     ? XplmColors.danger.withValues(alpha: 0.55)
-                    : NordColors.danger.withValues(alpha: 0.55))
+                    : KpaxViewColors.danger.withValues(alpha: 0.55))
               : (xplm
                     ? XplmColors.cyan.withValues(alpha: 0.45)
-                    : NordColors.cyan.withValues(alpha: 0.35)),
+                    : KpaxViewColors.cyan.withValues(alpha: 0.35)),
         ),
       ),
       child: Row(
@@ -697,8 +702,8 @@ class _SubscriptionBanner extends StatelessWidget {
             onPressed: onAction,
             style: TextButton.styleFrom(
               foregroundColor: danger
-                  ? (xplm ? XplmColors.danger : NordColors.danger)
-                  : (xplm ? XplmColors.cyan : NordColors.cyan),
+                  ? (xplm ? XplmColors.danger : KpaxViewColors.danger)
+                  : (xplm ? XplmColors.cyan : KpaxViewColors.cyan),
             ),
             child: Text(actionLabel),
           ),
@@ -706,7 +711,9 @@ class _SubscriptionBanner extends StatelessWidget {
             TextButton(
               onPressed: onDismiss,
               style: TextButton.styleFrom(
-                foregroundColor: xplm ? XplmColors.ink3 : NordColors.textMuted,
+                foregroundColor: xplm
+                    ? XplmColors.ink3
+                    : KpaxViewColors.textMuted,
               ),
               child: Text(dismissLabel ?? 'OK'),
             ),
@@ -715,4 +722,3 @@ class _SubscriptionBanner extends StatelessWidget {
     );
   }
 }
-

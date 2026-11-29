@@ -12,7 +12,8 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/services/deep_link_service.dart';
 import 'package:pulse_vpn/core/services/network_auto_connect.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
-import 'package:pulse_vpn/features/home/home_screen.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_screen.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/shell/xplm_shell.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_ping_scope.dart';
 
@@ -101,58 +102,26 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  ThemeData _themeForWindow(ThemeData theme) {
-    if (kIsWeb || !Platform.isWindows || AppBrand.current.isXplm) {
-      return theme;
-    }
-    return theme.copyWith(
-      visualDensity: VisualDensity.compact,
-      appBarTheme: theme.appBarTheme.copyWith(
-        toolbarHeight: 48,
-        titleSpacing: 0,
-      ),
-      iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.all(8),
-          minimumSize: const Size(40, 40),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-      ),
-      listTileTheme: const ListTileThemeData(
-        visualDensity: VisualDensity.compact,
-        minVerticalPadding: 8,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final brand = AppBrand.current;
-    // Dark only for all brands (theme switcher removed).
-    const isLight = false;
     return ChangeNotifierProvider.value(
       value: widget.controller,
       child: MaterialApp(
         title: brand.appName,
         debugShowCheckedModeBanner: false,
         scrollBehavior: brand.isXplm ? const XplmScrollBehavior() : null,
-        theme: _themeForWindow(
-          NordSignalTheme.forPreference(AppThemePreference.dark),
-        ),
+        theme: brand.isXplm
+            ? NordSignalTheme.forPreference(AppThemePreference.dark)
+            : KpaxSpaceTokens.theme,
         builder: (context, child) {
-          final navBarColor = brand.isXplm
-              ? XplmColors.paper
-              : (isLight ? NordColors.lightBgBottom : NordColors.bgBottom);
           final overlay = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isLight
-                ? Brightness.dark
-                : Brightness.light,
-            systemNavigationBarColor: navBarColor,
-            systemNavigationBarIconBrightness: isLight
-                ? Brightness.dark
-                : Brightness.light,
+            statusBarIconBrightness: Brightness.light,
+            systemNavigationBarColor: brand.isXplm
+                ? XplmColors.paper
+                : KpaxSpaceTokens.background,
+            systemNavigationBarIconBrightness: Brightness.light,
           );
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value: overlay,
@@ -163,10 +132,18 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
                       child: child ?? const SizedBox.shrink(),
                     ),
                   )
-                : child ?? const SizedBox.shrink(),
+                : ColoredBox(
+                    color: KpaxSpaceTokens.background,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 390),
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
           );
         },
-        home: brand.isXplm ? const XplmShell() : const HomeScreen(),
+        home: brand.isXplm ? const XplmShell() : const KpaxSpaceScreen(),
       ),
     );
   }

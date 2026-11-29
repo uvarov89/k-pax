@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'xplm_preferences_screen.dart';
 import 'dart:io';
 
@@ -49,13 +50,13 @@ class SettingsScreen extends StatelessWidget {
     }
     final muted = xplm
         ? XplmColors.ink3
-        : (isDark ? NordColors.textMuted : NordColors.lightTextMuted);
+        : (isDark ? KpaxViewColors.textMuted : KpaxViewColors.lightTextMuted);
     final border = xplm
         ? XplmColors.line
-        : (isDark ? NordColors.border : NordColors.lightBorder);
+        : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder);
     final surface = xplm
         ? XplmColors.surface
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
 
     final scaffold = Scaffold(
       backgroundColor: Colors.transparent,
@@ -553,8 +554,8 @@ class _SectionHeader extends StatelessWidget {
           fontWeight: FontWeight.w700,
           letterSpacing: 0.3,
           color: isDark
-              ? NordColors.textSecondary
-              : NordColors.lightTextSecondary,
+              ? KpaxViewColors.textSecondary
+              : KpaxViewColors.lightTextSecondary,
         ),
       ),
     );

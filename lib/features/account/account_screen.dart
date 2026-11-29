@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,9 +22,11 @@ class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
     this.embeddedInShell = false,
+
     /// Legacy flag: previously required to show account/subscription.
     /// Kept for call sites; X-Plm account tab always shows that screen now.
     this.accountDetails = false,
+
     /// X-Plm settings/more hub (notifications, security, about…), not the
     /// account tab. Opened from the gear on the account screen.
     this.moreHub = false,
@@ -76,8 +79,8 @@ class _AccountScreenState extends State<AccountScreen> {
         return Consumer<VpnController>(
           builder: (context, c, _) {
             final muted = Theme.of(context).brightness == Brightness.dark
-                ? NordColors.textMuted
-                : NordColors.lightTextMuted;
+                ? KpaxViewColors.textMuted
+                : KpaxViewColors.lightTextMuted;
             return SafeArea(
               child: SingleChildScrollView(
                 child: Padding(
@@ -335,11 +338,9 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Widget _buildXplmProfile(VpnController controller) {
-    void account() => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const AccountScreen(),
-      ),
-    );
+    void account() => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
     void settings() => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
@@ -516,13 +517,13 @@ class _AccountScreenState extends State<AccountScreen> {
     final xplm = AppBrand.current.isXplm;
     final muted = xplm
         ? XplmColors.ink3
-        : (isDark ? NordColors.textMuted : NordColors.lightTextMuted);
+        : (isDark ? KpaxViewColors.textMuted : KpaxViewColors.lightTextMuted);
     final surface = xplm
         ? XplmColors.surface
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
     final border = xplm
         ? XplmColors.line
-        : (isDark ? NordColors.border : NordColors.lightBorder);
+        : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder);
     final date =
         '${account.accessExpiresAt.day.toString().padLeft(2, '0')}.'
         '${account.accessExpiresAt.month.toString().padLeft(2, '0')}.'
@@ -823,7 +824,8 @@ class _AccountScreenState extends State<AccountScreen> {
                                   _linkCode.clear();
                                 }
                               });
-                              final message = err ??
+                              final message =
+                                  err ??
                                   (sendingCode
                                       ? s.waitingEmailConfirm
                                       : s.linkReadyTitle);
@@ -1107,7 +1109,7 @@ class _SubscriptionList extends StatelessWidget {
               color: item.url == controller.subscriptionUrl
                   ? (AppBrand.current.isXplm
                         ? XplmColors.cyan
-                        : NordColors.accent)
+                        : KpaxViewColors.accent)
                   : muted,
             ),
             title: Text(
@@ -1285,12 +1287,12 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final xplm = AppBrand.current.isXplm;
-    final accentColor = xplm ? XplmColors.cyan : NordColors.accent;
+    final accentColor = xplm ? XplmColors.cyan : KpaxViewColors.accent;
     final accentFill = xplm
         ? XplmColors.accentSoft
-        : NordColors.accentDim.withValues(alpha: 0.35);
-    final mutedBorder = xplm ? XplmColors.line : NordColors.border;
-    final mutedText = xplm ? XplmColors.ink2 : NordColors.textSecondary;
+        : KpaxViewColors.accentDim.withValues(alpha: 0.35);
+    final mutedBorder = xplm ? XplmColors.line : KpaxViewColors.border;
+    final mutedText = xplm ? XplmColors.ink2 : KpaxViewColors.textSecondary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

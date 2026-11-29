@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,14 +30,16 @@ class PaywallScreen extends StatelessWidget {
     final xplm = AppBrand.current.isXplm;
     final muted = xplm
         ? XplmColors.ink3
-        : (isDark ? NordColors.textMuted : NordColors.lightTextMuted);
+        : (isDark ? KpaxViewColors.textMuted : KpaxViewColors.lightTextMuted);
     final secondary = xplm
         ? XplmColors.ink2
-        : (isDark ? NordColors.textSecondary : NordColors.lightTextSecondary);
+        : (isDark
+              ? KpaxViewColors.textSecondary
+              : KpaxViewColors.lightTextSecondary);
     final surface = xplm
         ? XplmColors.surface
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
-    final accent = xplm ? XplmColors.cyan : NordColors.accent;
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
+    final accent = xplm ? XplmColors.cyan : KpaxViewColors.accent;
     final title = account.isExpired || fromExpired
         ? s.paywallTitle
         : s.choosePlan;
@@ -247,10 +250,7 @@ class _XplmPayBody extends StatelessWidget {
                             shape: BoxShape.circle,
                             color: XplmColors.cyan,
                             boxShadow: [
-                              BoxShadow(
-                                color: XplmColors.cyan,
-                                blurRadius: 6,
-                              ),
+                              BoxShadow(color: XplmColors.cyan, blurRadius: 6),
                             ],
                           ),
                           child: const Icon(

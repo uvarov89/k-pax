@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -25,16 +26,18 @@ class AboutScreen extends StatelessWidget {
     final xplm = AppBrand.current.isXplm;
     final muted = xplm
         ? XplmColors.ink3
-        : (isDark ? NordColors.textMuted : NordColors.lightTextMuted);
+        : (isDark ? KpaxViewColors.textMuted : KpaxViewColors.lightTextMuted);
     final secondary = xplm
         ? XplmColors.ink2
-        : (isDark ? NordColors.textSecondary : NordColors.lightTextSecondary);
+        : (isDark
+              ? KpaxViewColors.textSecondary
+              : KpaxViewColors.lightTextSecondary);
     final surface = xplm
         ? XplmColors.surface
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
     final border = xplm
         ? XplmColors.line
-        : (isDark ? NordColors.border : NordColors.lightBorder);
+        : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder);
     final theses = [
       (s.aboutThesisQuietTitle, s.aboutThesisQuietBody),
       (s.aboutThesisLinkTitle, s.aboutThesisLinkBody),
@@ -112,7 +115,7 @@ class AboutScreen extends StatelessWidget {
                         child: Container(
                           width: 6,
                           height: 6,
-                          color: xplm ? XplmColors.cyan : NordColors.accent,
+                          color: xplm ? XplmColors.cyan : KpaxViewColors.accent,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -279,8 +282,10 @@ class _AboutLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? NordColors.textMuted : NordColors.lightTextMuted;
-    final border = isDark ? NordColors.border : NordColors.lightBorder;
+    final muted = isDark
+        ? KpaxViewColors.textMuted
+        : KpaxViewColors.lightTextMuted;
+    final border = isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder;
     return Column(
       children: [
         ListTile(

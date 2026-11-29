@@ -13,6 +13,7 @@ import 'package:pulse_vpn/core/models/subscription.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
 import 'package:pulse_vpn/core/services/client_diagnostics.dart';
 import 'package:pulse_vpn/core/services/settings_repository.dart';
+import 'package:pulse_vpn/core/state/reconnect_gate.dart';
 import 'package:pulse_vpn/core/services/singbox_vpn_service.dart';
 import 'package:pulse_vpn/core/services/subscription_client.dart';
 import 'package:pulse_vpn/core/services/subscription_link.dart';
@@ -441,8 +442,12 @@ class VpnController extends ChangeNotifier {
     // iOS sing_box emits disconnected / connectionLost / error (not Android "stopped").
     const dropped = {'stopped', 'disconnected', 'connectionlost', 'error'};
     if (!dropped.contains(normalized)) return;
-    if (connectionState != VpnConnectionState.connected) return;
-    if (_reconnectInFlight) return;
+    final shouldRetry = ReconnectGate.shouldAttempt(
+      connectionState: connectionState,
+      wantConnected: _wantConnected,
+      reconnectBudget: _reconnectBudget,
+      reconnectInFlight: _reconnectInFlight,
+    );
 
     final lastNode = connectedNode;
     final dropMs = _connectedAt == null
@@ -468,8 +473,9 @@ class VpnController extends ChangeNotifier {
 
     // Kill switch only strengthens TUN routing while up (strict_route). There is
     // no fail-closed outbound block after a drop — never claim traffic is held.
-    final shouldRetry = _wantConnected && _reconnectBudget > 0;
     if (!shouldRetry) {
+      // In-flight reconnect already owns the loop — do not clear its state.
+      if (_reconnectInFlight) return;
       connectedNode = null;
       connectionState = VpnConnectionState.disconnected;
       errorMessage = _wantConnected ? strings.reconnectFailed : null;
@@ -485,7 +491,12 @@ class VpnController extends ChangeNotifier {
     _reconnectInFlight = true;
     final epoch = _connectEpoch;
     try {
-      while (_wantConnected && _reconnectBudget > 0 && epoch == _connectEpoch) {
+      while (ReconnectGate.mayContinueLoop(
+        wantConnected: _wantConnected,
+        reconnectBudget: _reconnectBudget,
+        epoch: epoch,
+        activeEpoch: _connectEpoch,
+      )) {
         _reconnectBudget -= 1;
         connectionState = VpnConnectionState.connecting;
         errorMessage = strings.reconnectingStatus;
@@ -2079,8 +2090,7 @@ class VpnController extends ChangeNotifier {
       // One-tap: scrub vanished sticky (BG off) before picking a node.
       _scrubMissingCountrySticky();
       // Always keep a small budget for unexpected drops (Android/iOS); aggressive = more tries.
-      _reconnectBudget =
-          proSettings.reconnectPolicy == ReconnectPolicy.aggressive ? 5 : 2;
+      _reconnectBudget = ReconnectGate.initialBudget(proSettings.reconnectPolicy);
     } else {
       // Network / launch auto-connect: arm reconnect the same as a manual start,
       // but never override an intentional user disconnect.
@@ -2088,7 +2098,7 @@ class VpnController extends ChangeNotifier {
       _wantConnected = true;
       if (_reconnectBudget <= 0) {
         _reconnectBudget =
-            proSettings.reconnectPolicy == ReconnectPolicy.aggressive ? 5 : 2;
+            ReconnectGate.initialBudget(proSettings.reconnectPolicy);
       }
     }
     final epoch = ++_connectEpoch;

@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 30s
+scrape_configs:
+  - job_name: kpax-ops-bridge
+    # Replace with a local bridge that maps /internal/ops-metrics → Prometheus text.
+    static_configs:
+      - targets: ["127.0.0.1:9100"]

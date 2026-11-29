@@ -36,6 +36,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import qrcodegen
 import captcha_security
 import kpax_templates
+import payment_security
 import xplm_templates
 
 CONFIG_PATH = os.environ.get("KPAX_CONFIG") if os.environ.get("KPAX_STAGE") == "1" else None
@@ -3641,21 +3642,19 @@ def grant_paid_invoice(transaction_id: str, shop: str | None = None) -> str:
             "SELECT * FROM platega_invoices WHERE transaction_id=?",
             (transaction_id,),
         ).fetchone()
-        if row is None:
+        early = payment_security.early_invoice_result(None if row is None else row["status"])
+        if early is not None:
             conn.close()
-            return "missing"
-        if row["status"] == "CONFIRMED":
-            conn.close()
-            return "duplicate"
+            return early
         user = conn.execute("SELECT * FROM users WHERE id=?", (int(row["user_id"]),)).fetchone()
         conn.close()
     if user is None:
         return "missing"
     bid = str(user["brand"] or "kpax")
-    if shop is not None and shop != bid:
+    if not payment_security.shop_matches_invoice_brand(bid, shop):
         print("platega shop mismatch", row["public_id"], flush=True)
         return "missing"
-    if int(row["amount"]) != pay_amount(bid) or row["currency"] != "RUB":
+    if not payment_security.invoice_amount_ok(int(row["amount"]), row["currency"], pay_amount(bid)):
         print("platega amount", row["public_id"], flush=True)
         return "amount"
     if not platega_confirmed(transaction_id, user["public_id"], bid):
@@ -3669,10 +3668,11 @@ def grant_paid_invoice(transaction_id: str, shop: str | None = None) -> str:
             "SELECT * FROM platega_invoices WHERE transaction_id=?",
             (transaction_id,),
         ).fetchone()
-        if row is None or row["status"] == "CONFIRMED":
+        early = payment_security.early_invoice_result(None if row is None else row["status"])
+        if early is not None:
             conn.rollback()
             conn.close()
-            return "duplicate" if row is not None else "missing"
+            return early
         user = conn.execute("SELECT * FROM users WHERE id=?", (int(row["user_id"]),)).fetchone()
         if user is None:
             conn.rollback()
@@ -3684,7 +3684,7 @@ def grant_paid_invoice(transaction_id: str, shop: str | None = None) -> str:
             "UPDATE platega_invoices SET status='CONFIRMED', updated_at=? WHERE id=? AND status!='CONFIRMED'",
             (now_ts(), int(row["id"])),
         ).rowcount
-        if updated != 1:
+        if payment_security.claim_update_means_duplicate(updated):
             conn.rollback()
             conn.close()
             return "duplicate"
@@ -3718,14 +3718,11 @@ def apply_chargeback(transaction_id: str) -> str:
             "SELECT * FROM platega_invoices WHERE transaction_id=?",
             (transaction_id,),
         ).fetchone()
-        if row is None:
+        early = payment_security.early_chargeback_result(None if row is None else row["status"])
+        if early is not None:
             conn.rollback()
             conn.close()
-            return "missing"
-        if row["status"] == "CHARGEBACKED":
-            conn.rollback()
-            conn.close()
-            return "duplicate"
+            return early
         was_paid = row["status"] == "CONFIRMED"
         user = conn.execute("SELECT * FROM users WHERE id=?", (int(row["user_id"]),)).fetchone()
         if user is None:

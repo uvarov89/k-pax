@@ -3,7 +3,8 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/server_location.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
 
-/// Post-connect data-plane check. Mock stays without it; Android/Windows/iOS implement.
+/// Post-connect data-plane check. Production engines and [MockVpnService] implement
+/// this so Connected is never claimed without SoftProbe (P1.2).
 abstract interface class TunnelConnectivityVerifier {
   Future<void> verifyConnectivity();
 }
@@ -96,7 +97,17 @@ abstract class VpnService {
 }
 
 /// Simulated tunnel until servers and libbox are integrated.
-class MockVpnService implements VpnService {
+class MockVpnService implements VpnService, TunnelConnectivityVerifier {
+  MockVpnService({this.probeShouldFail = false, this.connectDelayMs = 1400});
+
+  /// When true, SoftProbe fails and Connected must not be claimed.
+  bool probeShouldFail;
+
+  final int connectDelayMs;
+  int connectCalls = 0;
+  int disconnectCalls = 0;
+  int verifyCalls = 0;
+
   @override
   Stream<String> get statusStream => const Stream.empty();
 
@@ -110,14 +121,26 @@ class MockVpnService implements VpnService {
     required AppSettings appSettings,
     required TunnelNode node,
   }) async {
+    connectCalls++;
     // appSettings.splitTunnelMode / packages will drive
     // VpnService.Builder addAllowed/DisallowedApplication later.
-    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    if (connectDelayMs > 0) {
+      await Future<void>.delayed(Duration(milliseconds: connectDelayMs));
+    }
   }
 
   @override
   Future<void> disconnect() async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    disconnectCalls++;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+
+  @override
+  Future<void> verifyConnectivity() async {
+    verifyCalls++;
+    if (probeShouldFail) {
+      throw StateError('SoftProbe inconclusive — refusing Connected');
+    }
   }
 
   @override

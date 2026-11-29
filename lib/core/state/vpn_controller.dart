@@ -1550,21 +1550,27 @@ class VpnController extends ChangeNotifier {
       appSettings: appSettings,
       node: node,
     );
-    final TunnelConnectivityVerifier? verifier =
-        _service is TunnelConnectivityVerifier
-        ? _service as TunnelConnectivityVerifier
-        : null;
-    if (verifier != null) {
+    // P1.2: never claim Connected without SoftProbe. Engines without a
+    // verifier are treated as inconclusive (fail closed), not as success.
+    if (_service is! TunnelConnectivityVerifier) {
+      _lastStartWasProbeFail = true;
       try {
-        await verifier.verifyConnectivity();
-      } catch (error) {
-        _lastStartWasProbeFail = true;
-        _diagnostics.logProbeFail(node, error, attempt: _diagAttempt);
-        try {
-          await _service.disconnect();
-        } catch (_) {}
-        rethrow;
-      }
+        await _service.disconnect();
+      } catch (_) {}
+      throw StateError(
+        'VPN engine has no SoftProbe verifier — refusing Connected',
+      );
+    }
+    final verifier = _service as TunnelConnectivityVerifier;
+    try {
+      await verifier.verifyConnectivity();
+    } catch (error) {
+      _lastStartWasProbeFail = true;
+      _diagnostics.logProbeFail(node, error, attempt: _diagAttempt);
+      try {
+        await _service.disconnect();
+      } catch (_) {}
+      rethrow;
     }
     connectedNode = node;
   }

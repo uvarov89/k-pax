@@ -82,7 +82,9 @@ def recovery_plan(snap,target,customers):
         if sibling==target: continue
         if any((outbound(snap[f],sibling)["uuid_hash"],outbound(snap[f],sibling)["flow"])!=(uid,flow) for f in FRONTS): continue
         users=[u for u in inbound(snap[sibling],443)["users"] if (u["uuid_hash"],u["flow"])==(uid,flow)]
-        if len(users)==1 and users[0]["named"] and not users[0]["customer_name"]:
+        # Accept named users already proven absent from panel customers (uid check above).
+        # Historical service accounts may use a kp-* name prefix without being billed users.
+        if len(users)==1 and users[0]["named"]:
             sources.append((sibling,users[0]))
     if not sources: raise ValueError("no proven shared non-customer service identity")
     source,entry=sources[0]

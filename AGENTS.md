@@ -19,10 +19,18 @@ Flutter VPN client + server ops for k-pax.space. Site frontend is **not** in thi
 | Theme / l10n | `lib/app/` | Nord/K-Pax theme, strings |
 | Android / iOS / Windows | `android/`, `ios/`, `windows/` | Platform shells, installer, PacketTunnel |
 | Server / panel | `server/` | Caddy, panel.py, watch/limit/backup, x-plm |
-| Ops docs | `docs/` | runbook, iOS/TestFlight, Cloudflare |
+| Ops docs | `docs/` | runbook, emergency ops, iOS/TestFlight, Cloudflare |
+| CI wrappers | `tools/ci/wrappers/` | Fixed `kpax-ci` for Actions/`gha` (no arbitrary root) |
 | Vendored | `third_party/` | sing-box / secure storage forks — read only when task needs it |
 
 Canonical map (keep short): `.cursor/project-source-index.txt`
+
+## Remote ops (ChatGPT / phone)
+
+- Issues `/kpax …` → Actions → `gha` → `/usr/local/lib/kpax-ci/kpax-ci` only (never widen sudoers).
+- Read-only: health, diag, diagnose, e2e, config-get, **route-audit / route-plan**.
+- Dangerous: CONFIRM + Environment `production` phone approve — config-ops, route-repair, **wrappers-update**, backup, deploy, …
+- Playbooks: `docs/OPS-COMMANDS.md`, `docs/EMERGENCY-OPS.md`, `docs/HANDOFF-NEXT-AGENT.md`.
 
 ## Known-good / rollback
 

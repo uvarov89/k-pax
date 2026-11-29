@@ -133,6 +133,11 @@ jobs:
             };
             const dangerous = {
               'route-repair': { workflow: 'route-ops.yml', inputs: { action: 'apply', target: 'pl', digest: '', confirm: 'ROUTEREPAIR' }, needsConfirm: 'CONFIRM: ROUTEREPAIR' },
+              'wrappers-update': {
+                workflow: 'wrappers-update.yml',
+                inputs: { confirm: 'WRAPPERS', ref: '', push_nodes: 'true', expected_digest: '' },
+                needsConfirm: 'CONFIRM: WRAPPERS',
+              },
               backup: { workflow: 'backup.yml', inputs: { confirm: 'BACKUP' }, needsConfirm: 'CONFIRM: BACKUP' },
               deploy: { workflow: 'deploy.yml', inputs: { confirm: 'DEPLOY', paths: 'panel.py', restart: 'false' }, needsConfirm: 'CONFIRM: DEPLOY' },
               rollback: { workflow: 'rollback.yml', inputs: { confirm: 'ROLLBACK', backup_name: '' }, needsConfirm: 'CONFIRM: ROLLBACK' },
@@ -172,10 +177,12 @@ jobs:
                 body: [
                   'Unknown `/kpax` command.',
                   '',
-                  '**Read-only:** `/kpax health` · `/kpax diag` · `/kpax diagnose targets=pl` · `/kpax e2e` · `/kpax config-get` · `/kpax logs targets=pl`',
+                  '**Read-only:** `/kpax health` · `/kpax diag` · `/kpax diagnose targets=pl` · `/kpax e2e` · `/kpax config-get` · `/kpax logs targets=pl` · `/kpax route-audit target=pl` · `/kpax route-plan target=pl`',
                   '',
                   '**Dangerous (CONFIRM + production approval):**',
                   '`/kpax config action=patch|diff|apply|rollback|deadman-drill kind=ci-drill …` + `CONFIRM: CONFIGOPS`',
+                  '`/kpax route-repair target=pl digest=<64hex>` + `CONFIRM: ROUTEREPAIR`',
+                  '`/kpax wrappers-update` + `CONFIRM: WRAPPERS`',
                   '`/kpax backup` · `/kpax deploy` · `/kpax dns` · `/kpax node-ops` · `/kpax e2e-maintain`',
                 ].join('\n'),
               });
@@ -244,6 +251,14 @@ jobs:
               const rm = rest.match(/^target=(de|fi|pl)$/i);
               if (!rm) { core.setFailed('explicit target=de|fi|pl required'); return; }
               target.inputs.target = rm[1].toLowerCase();
+            }
+            if (cmd === 'wrappers-update') {
+              const rf = rest.match(/ref=([^\s]+)/i);
+              const dg = rest.match(/(?:expected_)?digest=([a-f0-9]{64})/i);
+              if (rf) target.inputs.ref = rf[1];
+              if (dg) target.inputs.expected_digest = dg[1].toLowerCase();
+              if (/push_nodes=false/i.test(rest)) target.inputs.push_nodes = 'false';
+              if (/push_nodes=true/i.test(rest)) target.inputs.push_nodes = 'true';
             }
             if (cmd === 'config-get') {
               const km = rest.match(/kind=([a-z0-9-]+)/i);

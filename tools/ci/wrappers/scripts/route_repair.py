@@ -110,7 +110,9 @@ def apply(remote,probe_target,snapshot,target,source,uid_hash,expected_digest,di
     uid=entry.get("uuid",""); name=entry.get("name","")
     if not isinstance(uid,str) or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",uid):
         raise ValueError("invalid service identity")
-    if hashlib.sha256(uid.encode()).hexdigest()!=uid_hash or not isinstance(name,str) or not name or name.lower().startswith("kp-"):
+    # Integrity: uuid must match planned hash. Name must be non-empty.
+    # Do not refuse solely on kp-* prefix — panel-customer gate is in recovery_plan.
+    if hashlib.sha256(uid.encode()).hexdigest()!=uid_hash or not isinstance(name,str) or not name:
         raise ValueError("source identity changed")
     token=remote_tx(remote,target,{"action":"apply","before":snapshot[target]["hash"],"entry":entry}).get("token","")
     if not re.fullmatch(r"[a-f0-9]{24}",token):

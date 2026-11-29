@@ -7,8 +7,8 @@ Statuses: `VERIFIED` / `PARTIAL` / `FAILED` / `NOT TESTED`.
 | 1 | Issues gateway + run URL | VERIFIED | [#12](https://github.com/uvarov89/k-pax/issues/12) → [46034378616](https://github.com/uvarov89/k-pax/actions/runs/46034378616) |
 | 2 | Diagnostics | VERIFIED | [46034295380](https://github.com/uvarov89/k-pax/actions/runs/46034295380) |
 | 3 | CI-E2E account | VERIFIED | dedicated user + env; maintain via `e2e-maintain.yml` |
-| 4 | SoftProbe map (read-only e2e) | VERIFIED | DE/FI OK; PL FAIL honest red ([46123390878](https://github.com/uvarov89/k-pax/actions/runs/46123390878)) |
-| 5 | PL RCA notes | PARTIAL | KNOWN-ISSUES; no PL config change |
+| 4 | SoftProbe map (read-only e2e) | VERIFIED | DE/FI/PL direct+RU+RU2 OK (panel `route-ops audit` 2026-11-29) |
+| 5 | PL RCA + repair | VERIFIED | DNS→1.1.1.1; shared UUID restored DE→PL via route-ops; see EMERGENCY-OPS |
 | 6 | Encrypted backup + integrity | VERIFIED | [46124869589](https://github.com/uvarov89/k-pax/actions/runs/46124869589) |
 | 7 | Isolated restore drill | VERIFIED | [46124873224](https://github.com/uvarov89/k-pax/actions/runs/46124873224) |
 | 8 | Deploy via `kpax-ci` | VERIFIED | [46125540435](https://github.com/uvarov89/k-pax/actions/runs/46125540435) |
@@ -31,6 +31,11 @@ Statuses: `VERIFIED` / `PARTIAL` / `FAILED` / `NOT TESTED`.
 | 25 | sync-users no false OK on partial fail | VERIFIED (code) | exits non-zero if any node fails (`eaf35ef`) |
 | 26 | DNS patch allowlist + dry-run (no PL write) | VERIFIED | [46156385608](https://github.com/uvarov89/k-pax/actions/runs/46156385608) — `127.0.0.1→1.1.1.1`, validate OK, digest `918015c4…` |
 | 27 | dns-check DNS root-cause | VERIFIED | [46156382215](https://github.com/uvarov89/k-pax/actions/runs/46156382215) — honest FAIL; no listener on `127.0.0.1:53` |
+| 28 | Route audit PL/DE/FI | VERIFIED | Actions [46230820419](https://github.com/uvarov89/k-pax/actions/runs/46230820419) + panel audits: AUTH OK; SoftProbe direct+ru+ru2 OK |
+| 29 | Route repair PL shared UUID | VERIFIED | `route-ops apply` PLAN_DIGEST `87dceb90…`; `REPAIR_COMMITTED` then RU2 fixed separately; final all-paths OK |
+| 30 | RU2 Reality (Caddy TLS1.3) | VERIFIED | Caddyfile `tls1.2 tls1.3`; SoftProbe ru2-* OK; backup `Caddyfile-ru2-pre-*` |
+| 31 | wrappers-install self-update | VERIFIED (panel) | `kpax-ci wrappers-install --digest …` STATUS=OK; backup `wrappers-pre-*`; Actions workflow `wrappers-update.yml` ready (phone approve after merge) |
+| 32 | Issues gateway route-/wrappers cmds | PARTIAL | Code in `ops-gateway.yml`; needs post-merge Issue dispatch evidence |
 
 ## Key config-ops runs (2026-11-28)
 

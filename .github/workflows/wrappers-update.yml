@@ -1,0 +1,106 @@
+# Install verified kpax-ci wrappers from this repo onto panel (+ optional fleet push).
+# Staging: SCP tarball to /tmp/kpax-ci-stage/wrappers.tgz then digest-bound kpax-ci wrappers-install.
+# Requires production Environment approval + confirm WRAPPERS.
+name: Wrappers update
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Must be WRAPPERS'
+        required: true
+        type: string
+      ref:
+        description: 'Git ref to install (empty = this workflow SHA)'
+        required: false
+        default: ''
+        type: string
+      push_nodes:
+        description: 'Also push wrappers to enabled VPN nodes'
+        required: false
+        default: true
+        type: boolean
+      expected_digest:
+        description: 'Optional: require this sha256 of wrappers.tgz (fail if mismatch)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kpax-wrappers-update
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Validate confirm
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM" == WRAPPERS ]]
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
+
+      - name: Build wrappers tarball + digest
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/kpax-wrap-out
+          # Exact layout expected by wrappers_install.sh: kpax-ci + scripts/
+          tar -C tools/ci/wrappers -czf /tmp/kpax-wrap-out/wrappers.tgz kpax-ci scripts
+          DIGEST=$(sha256sum /tmp/kpax-wrap-out/wrappers.tgz | awk '{print $1}')
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "WRAPPERS_DIGEST=$DIGEST"
+          EXPECTED='${{ inputs.expected_digest }}'
+          if [[ -n "$EXPECTED" && "$EXPECTED" != "$DIGEST" ]]; then
+            echo "::error::digest mismatch expected=$EXPECTED got=$DIGEST"
+            exit 1
+          fi
+          # Refuse unexpected top-level entries in the tree
+          while IFS= read -r ent; do
+            case "$ent" in
+              kpax-ci|scripts|.gitattributes) ;;
+              *) echo "::error::refuse unexpected wrappers entry $ent"; exit 1 ;;
+            esac
+          done < <(ls -A tools/ci/wrappers)
+
+      - name: Setup SSH
+        env:
+          KPAX_DEPLOY_SSH_KEY: ${{ secrets.KPAX_DEPLOY_SSH_KEY }}
+          KPAX_DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.KPAX_DEPLOY_SSH_KNOWN_HOSTS }}
+        run: bash tools/ci/ssh_setup.sh
+
+      - name: Stage + install on panel
+        env:
+          PANEL: ${{ secrets.KPAX_DEPLOY_HOST }}
+          DIGEST: ${{ steps.pack.outputs.digest }}
+          PUSH: ${{ inputs.push_nodes }}
+        run: |
+          set -euo pipefail
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          SCP=(scp -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          "${SSH[@]}" "gha@$PANEL" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage'
+          "${SCP[@]}" /tmp/kpax-wrap-out/wrappers.tgz "gha@$PANEL:/tmp/kpax-ci-stage/wrappers.tgz"
+          EXTRA=()
+          if [[ "$PUSH" == "true" ]]; then EXTRA+=(--push-nodes); fi
+          # First-time bootstrap: if wrappers-install missing, root path is required offline.
+          # After bootstrap, gha can only call fixed kpax-ci.
+          "${SSH[@]}" "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci wrappers-install --digest $DIGEST ${EXTRA[*]-}"
+
+      - name: Smoke diag
+        env:
+          PANEL: ${{ secrets.KPAX_DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes \
+            -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci diag | tail -12"

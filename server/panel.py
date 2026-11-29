@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import qrcodegen
 import captcha_security
+import device_security
 import kpax_templates
 import payment_security
 import xplm_templates
@@ -616,7 +617,7 @@ def mask_device_ip(ip: str) -> str:
 
 def devices_for_token(token: str) -> tuple[dict | None, str]:
     token = (token or "").strip()
-    if len(token) < 16 or "/" in token:
+    if not device_security.token_shape_ok(token):
         return None, "bad_token"
     with LOCK:
         conn = db()
@@ -664,8 +665,6 @@ def kick_device_for_token(token: str, device_id: str) -> tuple[bool, str]:
     if error:
         return False, error
     device_id = (device_id or "").strip()
-    if not device_id:
-        return False, "bad_device"
     with LOCK:
         conn = db()
         user = conn.execute(
@@ -678,18 +677,23 @@ def kick_device_for_token(token: str, device_id: str) -> tuple[bool, str]:
     key = user_key(str(user["uuid"]))
     with DEVICE_LOCK:
         slots = DEVICE_SEEN.get(key) or {}
-        if device_id not in slots:
-            return False, "missing"
-        slots.pop(device_id, None)
-        if not slots:
+        kicked = DEVICE_KICK.get(key) or set()
+        new_slots, new_kicked, err = device_security.revoke_device(
+            slots, kicked, device_id
+        )
+        if err:
+            return False, err
+        if new_slots:
+            DEVICE_SEEN[key] = new_slots
+        else:
             DEVICE_SEEN.pop(key, None)
-        DEVICE_KICK.setdefault(key, set()).add(device_id)
+        DEVICE_KICK[key] = new_kicked
     return True, ""
 
 
 def user_for_app_token(token: str) -> tuple[sqlite3.Row | None, str]:
     token = (token or "").strip()
-    if len(token) < 16 or "/" in token:
+    if not device_security.token_shape_ok(token):
         return None, "bad_token"
     with LOCK:
         conn = db()

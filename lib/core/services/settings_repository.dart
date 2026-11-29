@@ -90,13 +90,63 @@ class SettingsRepository {
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
+  /// Legacy unscoped keys existed only under the historical K-Pax default.
+  /// X-Plm must never inherit those values from a shared Windows credential
+  /// vault. Subscription URLs are also host-checked before migration.
+  bool _mayMigrateLegacySecureKey(String key, String? legacyValue) {
+    if (!AppBrand.current.isKpax) return false;
+    final value = (legacyValue ?? '').trim();
+    if (value.isEmpty) return false;
+    if (key == _secureUrl || key == _secureList) {
+      return _secureValueBelongsToCurrentBrand(value);
+    }
+    // Login session meta: only migrate for K-Pax (never cross-brand).
+    return true;
+  }
+
+  bool _secureValueBelongsToCurrentBrand(String raw) {
+    final brand = AppBrand.current;
+    try {
+      if (raw.startsWith('[')) {
+        final decoded = jsonDecode(raw);
+        if (decoded is! List || decoded.isEmpty) return false;
+        for (final item in decoded) {
+          final url = item is Map
+              ? (item['url']?.toString() ?? '')
+              : item.toString();
+          if (!_urlHostMatchesBrand(url, brand)) return false;
+        }
+        return true;
+      }
+      return _urlHostMatchesBrand(raw, brand);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _urlHostMatchesBrand(String url, AppBrand brand) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    return host == brand.host.toLowerCase() ||
+        host == brand.subHost.toLowerCase() ||
+        host.endsWith('.${brand.host.toLowerCase()}');
+  }
+
   Future<String?> _secureRead(String key) async {
     if (preferPlaintextForTests) return null;
     try {
-      final branded = await _secure.read(key: brandKey(key)).timeout(_secureTimeout);
+      final branded =
+          await _secure.read(key: brandKey(key)).timeout(_secureTimeout);
       if (branded != null && branded.isNotEmpty) return branded;
-      // Migration: pre-isolation keys (do not delete until rewritten).
-      return await _secure.read(key: key).timeout(_secureTimeout);
+      final legacy = await _secure.read(key: key).timeout(_secureTimeout);
+      if (legacy == null || legacy.isEmpty) return null;
+      if (!_mayMigrateLegacySecureKey(key, legacy)) return null;
+      // Rewrite under the brand key so the next read never depends on legacy.
+      try {
+        await _secureWrite(key, legacy);
+      } catch (_) {}
+      return legacy;
     } catch (_) {
       return null;
     }
@@ -106,11 +156,17 @@ class SettingsRepository {
     if (preferPlaintextForTests) {
       throw StateError('plaintext-only test host');
     }
-    await _secure.write(key: brandKey(key), value: value).timeout(_secureTimeout);
-    // Best-effort drop of the legacy unscoped key after a successful brand write.
-    try {
-      await _secure.delete(key: key).timeout(_secureTimeout);
-    } catch (_) {}
+    await _secure
+        .write(key: brandKey(key), value: value)
+        .timeout(_secureTimeout);
+    // Drop legacy unscoped key only for the brand that owned it (K-Pax).
+    // Never delete a key that another brand might still need on a shared vault
+    // until that brand has its own branded value (X-Plm never reads legacy).
+    if (AppBrand.current.isKpax) {
+      try {
+        await _secure.delete(key: key).timeout(_secureTimeout);
+      } catch (_) {}
+    }
   }
 
   Future<void> _secureDelete(String key) async {

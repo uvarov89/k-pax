@@ -276,13 +276,6 @@ bool BlockAll(UINT16 layer) {
   return AddFilter(filter);
 }
 
-std::wstring CurrentProcessPath() {
-  wchar_t buf[MAX_PATH] = {};
-  const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-  if (n == 0 || n >= MAX_PATH) return L"";
-  return buf;
-}
-
 bool InstallFiltersForExe(const std::wstring& vpn_exe_path) {
   if (vpn_exe_path.empty()) return false;
 
@@ -361,25 +354,15 @@ bool InstallFiltersForExe(const std::wstring& vpn_exe_path) {
     return false;
   }
 
-  // Permit VPN transport (sing-box) AND the UI process so SoftProbe / updates
-  // that leave the Flutter process are not blackholed while KS is armed.
-  const std::wstring ui_path = CurrentProcessPath();
-  FWP_BYTE_BLOB* ui_app_id = nullptr;
-  if (!ui_path.empty() && ui_path != vpn_exe_path) {
-    FwpmGetAppIdFromFileName0(ui_path.c_str(), &ui_app_id);
-  }
-
-  bool ok = PermitAppId(vpn_app_id, 4) && PermitAppId(vpn_app_id, 6);
-  if (ok && ui_app_id != nullptr) {
-    ok = PermitAppId(ui_app_id, 4) && PermitAppId(ui_app_id, 6);
-  }
-  ok = ok && PermitLoopback(4) && PermitLoopback(6) && BlockAll(4) &&
-       BlockAll(6);
+  // Transport-only exceptions: VPN engine (sing-box) + loopback.
+  // Do NOT permit the Flutter UI process — that would let SoftProbe clearnet
+  // succeed and falsely claim a protected path. SoftProbe must use loopback
+  // mixed inbound → sing-box → proxy (see tunnel_connectivity.dart).
+  const bool ok = PermitAppId(vpn_app_id, 4) && PermitAppId(vpn_app_id, 6) &&
+                  PermitLoopback(4) && PermitLoopback(6) && BlockAll(4) &&
+                  BlockAll(6);
 
   FwpmFreeMemory0(reinterpret_cast<void**>(&vpn_app_id));
-  if (ui_app_id != nullptr) {
-    FwpmFreeMemory0(reinterpret_cast<void**>(&ui_app_id));
-  }
 
   if (!ok) {
     FwpmTransactionAbort0(g_engine);

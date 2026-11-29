@@ -24,7 +24,13 @@ Future<Directory> _androidCacheDir() async {
   return Directory.systemTemp;
 }
 
-Future<File?> _downloadApk(Uri url) async {
+class _ApkDownloadResult {
+  const _ApkDownloadResult({this.file, this.failReason});
+  final File? file;
+  final String? failReason;
+}
+
+Future<_ApkDownloadResult> _downloadApk(Uri url) async {
   final brand = AppBrand.current;
   final dir = await _androidCacheDir();
   final file = File('${dir.path}/${brand.updateApkName}');
@@ -37,19 +43,23 @@ Future<File?> _downloadApk(Uri url) async {
     request.maxRedirects = 8;
     request.headers.set(HttpHeaders.userAgentHeader, brand.appName);
     final response = await request.close().timeout(const Duration(minutes: 5));
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) {
+      return _ApkDownloadResult(
+        failReason: 'update_download_http_${response.statusCode}',
+      );
+    }
     if (!isTrustedAndroidApkRedirectChain(
       url,
       response.redirects.map((hop) => hop.location),
     )) {
       debugPrint('Android update: rejected untrusted redirect chain');
-      return null;
+      return const _ApkDownloadResult(failReason: 'update_download_untrusted');
     }
     final sink = file.openWrite();
     await response.pipe(sink);
     if (!await file.exists() || await file.length() < 1024 * 100) {
       if (await file.exists()) await file.delete();
-      return null;
+      return const _ApkDownloadResult(failReason: 'update_download_too_small');
     }
     // A 200 OK HTML error page must never reach the package installer.
     final handle = await file.open(mode: FileMode.read);
@@ -62,16 +72,20 @@ Future<File?> _downloadApk(Uri url) async {
           magic[3] != 0x04) {
         await file.delete();
         debugPrint('Android update: downloaded file is not an APK archive');
-        return null;
+        return const _ApkDownloadResult(failReason: 'update_download_not_apk');
       }
     } finally {
       await handle.close();
     }
-    return file;
+    return _ApkDownloadResult(file: file);
+  } on SocketException {
+    return const _ApkDownloadResult(failReason: 'update_download_network');
+  } on TimeoutException {
+    return const _ApkDownloadResult(failReason: 'update_download_timeout');
   } catch (error) {
     // No subscription URLs, tokens, cookies or response bodies in diagnostics.
     debugPrint('Android update download failed: ${error.runtimeType}');
-    return null;
+    return const _ApkDownloadResult(failReason: 'update_download');
   } finally {
     client.close(force: true);
   }
@@ -120,7 +134,9 @@ Future<void> checkForAndroidUpdate(
     if (!context.mounted) return;
     switch (lookup.status) {
       case AndroidUpdateStatus.unavailable:
-        controller.diagnostics.logUpdateFail(errorCode: 'update_check');
+        controller.diagnostics.logUpdateFail(
+          errorCode: lookup.failReason ?? 'update_check',
+        );
         if (manual) {
           messenger?.showSnackBar(SnackBar(content: Text(s.updateCheckFailed)));
         }
@@ -153,14 +169,17 @@ Future<void> checkForAndroidUpdate(
         if (install == true) {
           if (!context.mounted) return;
           messenger?.showSnackBar(SnackBar(content: Text(s.updateDownloading)));
-          final file = await withUpdateNetworkRetry(
+          final download = await withUpdateNetworkRetry(
             context.read<VpnController>(),
             () => _downloadApk(release.url),
-            failed: (f) => f == null,
+            failed: (r) => r.file == null,
           );
           if (!context.mounted) return;
+          final file = download.file;
           if (file == null) {
-            controller.diagnostics.logUpdateFail(errorCode: 'update_download');
+            controller.diagnostics.logUpdateFail(
+              errorCode: download.failReason ?? 'update_download',
+            );
             messenger?.showSnackBar(
               SnackBar(
                 content: Text(s.updateDownloadFailed),
@@ -178,12 +197,17 @@ Future<void> checkForAndroidUpdate(
           final outcome = await _installApk(file);
           if (!context.mounted) return;
           if (outcome == 'need_permission') {
+            controller.diagnostics.logUpdateFail(
+              errorCode: 'update_install_need_permission',
+            );
             messenger?.showSnackBar(
               SnackBar(content: Text(s.updateInstallPermission)),
             );
           } else if (outcome != 'started') {
             controller.diagnostics.logUpdateFail(
-              errorCode: 'update_install',
+              errorCode: outcome == null
+                  ? 'update_install_channel_error'
+                  : 'update_install_$outcome',
               error: outcome,
             );
             messenger?.showSnackBar(

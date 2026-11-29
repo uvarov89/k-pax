@@ -172,21 +172,8 @@ bool Reassert(const std::wstring& exe) {
     return false;
   }
 
-  // Permit sibling UI binary next to sing-box.exe (brand-specific name).
-  std::wstring ui_exe;
-  const size_t slash = exe.find_last_of(L"\\/");
-  if (slash != std::wstring::npos) {
-#ifdef APP_BRAND_XPLM
-    ui_exe = exe.substr(0, slash + 1) + L"XPlm.exe";
-#else
-    ui_exe = exe.substr(0, slash + 1) + L"KPax.exe";
-#endif
-  }
-  FWP_BYTE_BLOB* ui_id = nullptr;
-  if (!ui_exe.empty() && ui_exe != exe) {
-    FwpmGetAppIdFromFileName0(ui_exe.c_str(), &ui_id);
-  }
-
+  // Transport-only: permit the VPN engine from Armed ExePath. Never permit the
+  // UI binary — SoftProbe must stay on loopback → mixed inbound → proxy.
   auto add_permit_app = [&](FWP_BYTE_BLOB* id, UINT16 v) {
     if (id == nullptr) return false;
     FWPM_FILTER0 f{};
@@ -260,15 +247,10 @@ bool Reassert(const std::wstring& exe) {
     return FwpmFilterAdd0(engine, &f, nullptr, &id) == ERROR_SUCCESS;
   };
 
-  bool ok = add_permit_app(app_id, 4) && add_permit_app(app_id, 6);
-  if (ok && ui_id != nullptr) {
-    ok = add_permit_app(ui_id, 4) && add_permit_app(ui_id, 6);
-  }
-  ok = ok && add_loopback(4) && add_loopback(6) && add_block(4) && add_block(6);
+  const bool ok = add_permit_app(app_id, 4) && add_permit_app(app_id, 6) &&
+                  add_loopback(4) && add_loopback(6) && add_block(4) &&
+                  add_block(6);
   FwpmFreeMemory0(reinterpret_cast<void**>(&app_id));
-  if (ui_id != nullptr) {
-    FwpmFreeMemory0(reinterpret_cast<void**>(&ui_id));
-  }
   if (!ok) {
     FwpmTransactionAbort0(engine);
     FwpmEngineClose0(engine);

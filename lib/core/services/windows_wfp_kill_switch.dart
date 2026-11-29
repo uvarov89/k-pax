@@ -10,9 +10,10 @@ import 'package:flutter/services.dart';
 /// (fail-closed). Optional brand watchdog (`KpaxWfpWatchdog` /
 /// `XPlmWfpWatchdog`) re-asserts filters while Armed=1.
 ///
-/// Transport exceptions: VPN engine (`sing-box.exe`) and the UI process are
-/// both permitted; loopback is permitted; other outbound IPv4/IPv6 is blocked.
-/// Filter install uses a WFP transaction (no BLOCK-without-permit window).
+/// Transport exceptions: only the VPN engine (`sing-box.exe`) and loopback.
+/// The Flutter UI process is intentionally **not** permitted — SoftProbe must
+/// use loopback mixed inbound → sing-box → proxy so clearnet cannot fake
+/// Connected. Filter install uses a WFP transaction (atomic).
 ///
 /// Explicit [clear] / uninstall `--uninstall-cleanup` restores network for
 /// **this brand only** — simultaneous K-Pax + X-Plm installs do not share

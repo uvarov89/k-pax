@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,22 +70,33 @@ bool isTrustedWindowsSetupBinaryUrl(Uri uri) {
 enum WindowsUpdateStatus { newer, current, unavailable }
 
 class WindowsUpdateLookup {
-  const WindowsUpdateLookup({required this.status, this.release});
+  const WindowsUpdateLookup({
+    required this.status,
+    this.release,
+    this.failReason,
+  });
 
   final WindowsUpdateStatus status;
   final WindowsRelease? release;
+  final String? failReason;
 }
 
 WindowsUpdateLookup interpretWindowsUpdate(String body, String currentVersion) {
   try {
     final decoded = jsonDecode(body);
     if (decoded is! Map) {
-      return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_parse',
+      );
     }
     final version = decoded['version']?.toString().trim() ?? '';
     final uri = Uri.tryParse(decoded['url']?.toString().trim() ?? '');
     if (version.isEmpty || uri == null || !isTrustedWindowsSetupUrl(uri)) {
-      return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_untrusted_or_malformed',
+      );
     }
     if (compareNumericVersions(version, currentVersion) <= 0) {
       return const WindowsUpdateLookup(status: WindowsUpdateStatus.current);
@@ -94,7 +106,10 @@ WindowsUpdateLookup interpretWindowsUpdate(String body, String currentVersion) {
       release: WindowsRelease(version: version, url: uri),
     );
   } catch (_) {
-    return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+    return const WindowsUpdateLookup(
+      status: WindowsUpdateStatus.unavailable,
+      failReason: 'update_check_parse',
+    );
   }
 }
 
@@ -105,7 +120,10 @@ class WindowsUpdateCheck {
 
   Future<WindowsUpdateLookup> lookup(String currentVersion) async {
     if (kIsWeb || !Platform.isWindows) {
-      return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_unsupported_platform',
+      );
     }
     final client = HttpClient();
     try {
@@ -115,14 +133,31 @@ class WindowsUpdateCheck {
         HttpHeaders.userAgentHeader,
         AppBrand.current.appName,
       );
-      final response = await request.close().timeout(const Duration(seconds: 12));
+      final response =
+          await request.close().timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) {
-        return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+        return WindowsUpdateLookup(
+          status: WindowsUpdateStatus.unavailable,
+          failReason: 'update_check_http_${response.statusCode}',
+        );
       }
       final body = await response.transform(utf8.decoder).join();
       return interpretWindowsUpdate(body, currentVersion);
+    } on SocketException {
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_network',
+      );
+    } on TimeoutException {
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_timeout',
+      );
     } catch (_) {
-      return const WindowsUpdateLookup(status: WindowsUpdateStatus.unavailable);
+      return const WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check',
+      );
     } finally {
       client.close(force: true);
     }

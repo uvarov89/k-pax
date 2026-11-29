@@ -117,16 +117,20 @@ Future<_ProbeRound> _raceProbes(
   return done.future;
 }
 
-/// SoftProbe then prove the bytes went through Clash (not a clearnet leak).
-/// If Clash API is unreachable (Android VPN-process isolation), the verified
-/// egress trace still gates connect; Clash becomes an extra confidence bit.
-/// Empty Clash counters right after SoftProbe are common; retry before failing.
+/// SoftProbe forced through loopback mixed inbound, then Clash counters.
+///
+/// Under Windows WFP the UI process has **no** clearnet permit — SoftProbe
+/// must use [kSoftProbeProxyPort] so the request exits via the VPN outbound.
+/// If Clash API is unreachable (Android VPN-process isolation), the proxied
+/// egress IP proof still gates connect; Clash is an extra confidence bit.
 Future<EgressProbeResult> verifyTunnelConnectivityViaProxy({
   required String clashSecret,
   TunnelProbe? probe,
   int clashProofAttempts = 3,
 }) async {
-  final egress = await verifyTunnelConnectivity(probe: probe);
+  final egress = await verifyTunnelConnectivity(
+    probe: probe ?? _probeHttpsViaLocalMixedProxy,
+  );
   Object? lastError;
   for (var attempt = 0; attempt < clashProofAttempts; attempt++) {
     await Future<void>.delayed(
@@ -149,6 +153,7 @@ Future<EgressProbeResult> verifyTunnelConnectivityViaProxy({
       final message = error.message;
       if (message.contains('Clash API недоступен') ||
           message.contains('Clash secret отсутствует')) {
+        // Proxied SoftProbe already forced tunnel path; Clash is best-effort.
         return egress;
       }
       lastError = error;
@@ -217,10 +222,16 @@ bool _isGenerate204(Uri endpoint) {
 /// :443 still fails fast enough to hop.
 const Duration kSoftProbeTimeout = Duration(milliseconds: 3000);
 
-Future<EgressProbeResult?> _probeHttps(Uri endpoint) async {
+Future<EgressProbeResult?> _probeHttps(
+  Uri endpoint, {
+  bool viaLocalMixedProxy = false,
+}) async {
   final client = HttpClient()
     ..connectionTimeout = kSoftProbeTimeout
     ..idleTimeout = kSoftProbeTimeout;
+  if (viaLocalMixedProxy) {
+    client.findProxy = (_) => 'PROXY 127.0.0.1:$kSoftProbeProxyPort';
+  }
   try {
     final request = await client.getUrl(endpoint).timeout(kSoftProbeTimeout);
     request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
@@ -240,7 +251,9 @@ Future<EgressProbeResult?> _probeHttps(Uri endpoint) async {
     if (body.contains('ip=') && body.contains('loc=')) {
       final parsed = EgressProbeResult.fromCloudflareTrace(
         body,
-        source: endpoint.host,
+        source: viaLocalMixedProxy
+            ? 'mixed:${endpoint.host}'
+            : endpoint.host,
       );
       if (parsed.ok && (parsed.ip ?? '').trim().isNotEmpty) return parsed;
       return null;
@@ -249,7 +262,9 @@ Future<EgressProbeResult?> _probeHttps(Uri endpoint) async {
     if (endpoint.path == '/ip' || endpoint.host.contains('ifconfig')) {
       final parsed = EgressProbeResult.fromIfconfigStyle(
         body,
-        source: endpoint.host,
+        source: viaLocalMixedProxy
+            ? 'mixed:${endpoint.host}'
+            : endpoint.host,
       );
       if (parsed.ok && (parsed.ip ?? '').trim().isNotEmpty) return parsed;
     }
@@ -257,4 +272,8 @@ Future<EgressProbeResult?> _probeHttps(Uri endpoint) async {
   } finally {
     client.close(force: true);
   }
+}
+
+Future<EgressProbeResult?> _probeHttpsViaLocalMixedProxy(Uri endpoint) {
+  return _probeHttps(endpoint, viaLocalMixedProxy: true);
 }

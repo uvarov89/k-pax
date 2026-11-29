@@ -155,6 +155,30 @@ try:
         (since,),
     ):
         print(" ", row[0], row[1])
+
+    # Root-cause breakdown for update_fail (error_code × brand × platform × version).
+    print("update_fail_by_error_code")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(error_code,'?'), COUNT(*) FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+        """,
+        (since,),
+    ):
+        print(" ", row[0], row[1])
+    print("update_fail_by_platform_brand_version")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(platform,'?'), COALESCE(brand,'?'),
+               COALESCE(app_version,'?'), COALESCE(error_code,'?'), COUNT(*)
+        FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 40
+        """,
+        (since,),
+    ):
+        print(" ", row)
 except sqlite3.Error as e:
     print("events err", type(e).__name__)
 

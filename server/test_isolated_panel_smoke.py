@@ -130,3 +130,5 @@ class IsolatedPanelSmoke(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# ci-sync 2026-11-29T20:11:12.1715773+03:00

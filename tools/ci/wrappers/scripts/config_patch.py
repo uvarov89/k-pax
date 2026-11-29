@@ -376,7 +376,8 @@ def main() -> int:
         print("STATUS=OK")
         return 0
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
+    import secrets
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(4)
     bak_dir = Path("/var/backups/k-pax-ci")
     bak_dir.mkdir(parents=True, exist_ok=True)
     bak = bak_dir / f"config-{kind}-pre-{stamp}"
@@ -386,18 +387,6 @@ def main() -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         bak.write_text("# kpax-ci-absent\n", encoding="utf-8")
     print(f"backup={bak}")
-
-    tmp = Path(str(path) + ".kpax-new")
-    tmp.write_text(after, encoding="utf-8")
-    os.replace(tmp, path)
-    print(f"installed {path}")
-
-    if service:
-        if validator == "unit":
-            subprocess.call(["systemctl", "daemon-reload"])
-        subprocess.check_call(["systemctl", "restart", service])
-        subprocess.check_call(["systemctl", "is-active", service])
-        print(f"restarted={service}")
 
     # Only auto-arm when --deadman omitted (caller passes 0 explicitly to skip)
     deadman_explicit = any(a == "--deadman" for a in sys.argv[1:])
@@ -414,6 +403,19 @@ def main() -> int:
                 kind,
             ]
         )
+
+    tmp = Path(str(path) + ".kpax-new")
+    tmp.write_text(after, encoding="utf-8")
+    os.replace(tmp, path)
+    print(f"installed {path}")
+
+    if service:
+        if validator == "unit":
+            subprocess.call(["systemctl", "daemon-reload"])
+        subprocess.check_call(["systemctl", "restart", service])
+        subprocess.check_call(["systemctl", "is-active", service])
+        print(f"restarted={service}")
+
     print(f"APPLY_STAMP={stamp}")
     print("STATUS=OK")
     return 0

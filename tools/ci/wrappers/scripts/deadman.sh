@@ -14,13 +14,21 @@ case "$CMD" in
   arm)
     stamp="${1:?stamp}"
     minutes="${2:?minutes}"
+    [[ "$stamp" =~ ^[0-9]{8}T[0-9]{4}([0-9]{2})?Z(-[a-f0-9]{8})?$ ]] || { echo "STATUS=FAIL invalid stamp"; exit 2; }
     shift 2
     [[ "$minutes" =~ ^[0-9]+$ ]] || { echo "STATUS=FAIL bad minutes"; exit 2; }
     (( minutes >= 1 && minutes <= 30 )) || { echo "STATUS=FAIL minutes must be 1..30"; exit 2; }
     kinds=("$@")
     (( ${#kinds[@]} >= 1 )) || { echo "STATUS=FAIL need kinds"; exit 2; }
+    for kind in "${kinds[@]}"; do
+      case "$kind" in singbox|caddy|relay-unit|kpax-unit|panel-config|ci-drill|resolved-dropin) ;; *) echo "STATUS=FAIL invalid kind"; exit 2;; esac
+      [[ -f "/var/backups/k-pax-ci/config-${kind}-pre-${stamp}" ]] || { echo "STATUS=FAIL exact backup missing"; exit 1; }
+    done
+    if systemctl is-active --quiet kpax-ci-deadman.timer; then
+      echo "STATUS=FAIL another deadman is armed — resolve first"; exit 1
+    fi
     state="$DM_DIR/$stamp"
-    mkdir -p "$state"
+    mkdir -m 700 "$state"
     printf '%s\n' "${kinds[@]}" >"$state/kinds.txt"
     echo "$minutes" >"$state/minutes.txt"
     date -u +%Y-%m-%dT%H:%MZ >"$state/armed_at.txt"
@@ -39,6 +47,7 @@ case "$CMD" in
   fire)
     stamp="${1:?stamp}"
     state="$DM_DIR/$stamp"
+    [[ "$stamp" =~ ^[0-9]{8}T[0-9]{4}([0-9]{2})?Z(-[a-f0-9]{8})?$ ]] || { echo "STATUS=FAIL invalid stamp"; exit 2; }
     [[ -d "$state" ]] || { echo "STATUS=FAIL no deadman state $stamp"; exit 1; }
     if [[ -f "$state/cancelled" ]]; then
       echo "deadman already cancelled — no restore"
@@ -46,15 +55,20 @@ case "$CMD" in
       exit 0
     fi
     echo "=== DEADMAN FIRE stamp=$stamp $(date -u +%Y-%m-%dT%H:%MZ) ==="
+    fail=0
     while read -r kind; do
       [[ -n "$kind" ]] || continue
-      bak=$(ls -1dt /var/backups/k-pax-ci/config-${kind}-pre-* 2>/dev/null | head -1 || true)
+      bak="/var/backups/k-pax-ci/config-${kind}-pre-${stamp}"
       if [[ -z "$bak" || ! -f "$bak" ]]; then
-        echo "FAIL no backup for kind=$kind"
+        echo "FAIL no exact backup for kind=$kind"
+        fail=1
         continue
       fi
-      /usr/local/lib/kpax-ci/kpax-ci config-rollback "$kind" "$(basename "$bak")" || true
+      /usr/local/lib/kpax-ci/kpax-ci config-rollback "$kind" "$(basename "$bak")" || fail=1
     done <"$state/kinds.txt"
+    if [[ "$fail" -ne 0 ]]; then
+      echo "STATUS=FAIL deadman restore failed"; exit 1
+    fi
     echo "fired" >"$state/fired"
     echo "STATUS=OK deadman-fired"
     ;;
@@ -69,8 +83,10 @@ case "$CMD" in
       fi
     fi
     [[ -n "$stamp" && "$stamp" != "latest" ]] || { echo "STATUS=FAIL no deadman to cancel"; exit 1; }
+    [[ "$stamp" =~ ^[0-9]{8}T[0-9]{4}([0-9]{2})?Z(-[a-f0-9]{8})?$ ]] || { echo "STATUS=FAIL invalid stamp"; exit 2; }
     state="$DM_DIR/$stamp"
-    mkdir -p "$state"
+    [[ -d "$state" && ! -f "$state/fired" ]] || { echo "STATUS=FAIL timer absent or already fired"; exit 1; }
+    [[ "$(readlink -f "$DM_DIR/latest")" == "$state" ]] || { echo "STATUS=FAIL stamp is not latest"; exit 1; }
     date -u +%Y-%m-%dT%H:%MZ >"$state/cancelled"
     for u in $(systemctl list-units --all 'kpax-ci-deadman*' --no-legend 2>/dev/null | awk '{print $1}'); do
       systemctl stop "$u" 2>/dev/null || true

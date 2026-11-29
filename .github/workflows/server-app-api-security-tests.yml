@@ -1,0 +1,23 @@
+name: Server app API security tests
+on:
+  pull_request:
+    paths:
+      - 'server/app_api_security.py'
+      - 'server/test_app_api_security.py'
+      - 'server/otel_bridge.py'
+      - 'server/test_otel_bridge.py'
+      - '.github/workflows/server-app-api-security-tests.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest test_app_api_security test_otel_bridge -v

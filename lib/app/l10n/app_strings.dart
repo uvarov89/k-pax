@@ -92,6 +92,8 @@ class AppStrings {
         TunnelProtocol.grpc => isRu ? 'Запасной' : 'Backup',
         TunnelProtocol.tuic => 'TUIC',
         TunnelProtocol.message => isRu ? 'Сообщения' : 'Messages',
+        TunnelProtocol.wireguard => 'WireGuard (beta)',
+        TunnelProtocol.amneziaWg => 'AmneziaWG (beta)',
       };
   String bypassLabel(BypassMode mode) => switch (mode) {
         BypassMode.auto => isRu ? 'Авто' : 'Auto',

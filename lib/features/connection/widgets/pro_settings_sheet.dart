@@ -9,6 +9,7 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
+import 'package:pulse_vpn/features/settings/dns_shield_screen.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
 import 'package:pulse_vpn/features/settings/windows_split_screen.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
@@ -136,7 +137,10 @@ class ProSettingsSheet extends StatelessWidget {
                 _SectionLabel(s.protocol),
                 const SizedBox(height: 8),
                 _SegmentedChoices<TunnelProtocol>(
-                  values: TunnelProtocol.values,
+                  // Hide experimental WG until outbound wiring ships.
+                  values: TunnelProtocol.values
+                      .where((p) => !p.isExperimentalUdpTunnel)
+                      .toList(),
                   selected: settings.protocol,
                   labelOf: s.protocolLabel,
                   onChanged: (v) => controller.updateProSettings(
@@ -246,6 +250,19 @@ class ProSettingsSheet extends StatelessWidget {
                       settings.copyWith(protocolFallback: v),
                     ),
                   ),
+                ),
+                _SettingsTile(
+                  title: 'DNS Shield',
+                  subtitle: 'Opt-in tracker block · trusted networks',
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DnsShieldScreen(),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 _SectionLabel(s.ipv6),

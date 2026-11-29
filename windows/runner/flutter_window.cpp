@@ -10,6 +10,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "wfp_kill_switch.h"
 
 #pragma comment(lib, "wintrust.lib")
 #pragma comment(lib, "crypt32.lib")
@@ -166,9 +167,9 @@ bool FlutterWindow::OnCreate() {
         result->NotImplemented();
       });
 
-  // Experimental WFP kill switch (default OFF in Dart). Safe stub: never
-  // installs machine-wide BLOCKALL. Real filter install lands behind elevation
-  // + allowlist; until then enable returns false so Dart clears the flag.
+  // Experimental WFP kill switch (default OFF in Dart). Allowlist VPN process
+  // + loopback, then block other outbound. Dynamic session → filters die with
+  // the process (crash recovery). Enable failure clears all filters.
   wfp_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "kpax/wfp",
@@ -178,17 +179,50 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         if (call.method_name() == "enableKillSwitch") {
-          // Refuse silent "success" — leak matrix not signed off.
-          wfp_kill_switch_active_ = false;
-          result->Success(flutter::EncodableValue(false));
+          std::string exe_utf8;
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args != nullptr) {
+            const auto it = args->find(flutter::EncodableValue("exePath"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) {
+                exe_utf8 = *s;
+              }
+            }
+          }
+          if (exe_utf8.empty()) {
+            kpax_wfp::Disable();
+            wfp_kill_switch_active_ = false;
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const int wide_size =
+              MultiByteToWideChar(CP_UTF8, 0, exe_utf8.c_str(), -1, nullptr, 0);
+          if (wide_size <= 1) {
+            kpax_wfp::Disable();
+            wfp_kill_switch_active_ = false;
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          std::wstring exe(static_cast<size_t>(wide_size), L'\0');
+          MultiByteToWideChar(CP_UTF8, 0, exe_utf8.c_str(), -1, exe.data(),
+                              wide_size);
+          exe.assign(exe.c_str());
+          const bool ok = kpax_wfp::Enable(exe);
+          wfp_kill_switch_active_ = ok;
+          if (!ok) {
+            kpax_wfp::Disable();
+          }
+          result->Success(flutter::EncodableValue(ok));
           return;
         }
         if (call.method_name() == "disableKillSwitch") {
+          kpax_wfp::Disable();
           wfp_kill_switch_active_ = false;
           result->Success();
           return;
         }
         if (call.method_name() == "killSwitchActive") {
+          wfp_kill_switch_active_ = kpax_wfp::IsActive();
           result->Success(
               flutter::EncodableValue(wfp_kill_switch_active_));
           return;
@@ -211,6 +245,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   RemoveTrayIcon();
+  kpax_wfp::Disable();
   wfp_kill_switch_active_ = false;
   wfp_channel_ = nullptr;
   window_channel_ = nullptr;

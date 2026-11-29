@@ -6,6 +6,7 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/services/server_latency_monitor.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
+import 'package:pulse_vpn/features/settings/dns_shield_screen.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 
 class XplmSecurityScreen extends StatelessWidget {
@@ -97,7 +98,9 @@ class XplmSecurityScreen extends StatelessWidget {
                 isExpanded: true,
                 dropdownColor: XplmColors.surface,
                 items: [
-                  for (final value in TunnelProtocol.values)
+                  for (final value in TunnelProtocol.values.where(
+                    (p) => !p.isExperimentalUdpTunnel,
+                  ))
                     DropdownMenuItem(
                       value: value,
                       child: Text(s.protocolLabel(value)),
@@ -198,6 +201,26 @@ class XplmSecurityScreen extends StatelessWidget {
                         ),
                 ),
               ],
+            ),
+          ),
+          section('DNS Shield'),
+          XplmHtmlGlass(
+            child: ListTile(
+              leading: const Icon(Icons.shield_moon_outlined),
+              title: Text(s.isRu ? 'DNS Shield' : 'DNS Shield'),
+              subtitle: Text(
+                s.isRu
+                    ? 'Опциональная блокировка трекеров и доверенные сети'
+                    : 'Opt-in tracker block and trusted networks',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DnsShieldScreen(),
+                  ),
+                );
+              },
             ),
           ),
           section(s.ipv6),

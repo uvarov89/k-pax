@@ -1690,6 +1690,9 @@ class VpnController extends ChangeNotifier {
       TunnelProtocol.grpc => TunnelKind.grpc,
       TunnelProtocol.tuic => TunnelKind.tuic,
       TunnelProtocol.message => TunnelKind.message,
+      // Non-default WG/AmneziaWG: no TunnelKind yet — fall through to auto chain
+      // so Happ/Hiddify Reality export paths stay intact.
+      TunnelProtocol.wireguard || TunnelProtocol.amneziaWg => null,
     };
     if (forced == null) return chain;
     if (!proSettings.protocolFallback) return [forced];

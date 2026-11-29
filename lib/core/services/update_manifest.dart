@@ -3,17 +3,16 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:pulse_vpn/core/crypto/ed25519_verify.dart';
+import 'package:pulse_vpn/core/crypto/trust_roots.dart';
 import 'package:pulse_vpn/core/services/windows_update.dart';
 
-/// Signed update artifact descriptor (roadmap B7 — Ed25519).
+/// Signed update artifact descriptor (Ed25519 + anti-downgrade / anti-replay).
 ///
 /// Trust steps (fail closed):
-/// 1) Ed25519 signature over canonical UTF-8 JSON with embedded **public** key.
-/// 2) Version must be newer than installed (reject downgrade/equal).
-/// 3) sha256 of downloaded bytes must match.
-/// Authenticode / Play signing remain platform-native gates outside this module.
-///
-/// HMAC roots are no longer accepted in-app.
+/// 1) Ed25519 over canonical UTF-8 JSON with embedded **public** key.
+/// 2) Optional `jti` + `issued_at` must be fresh (anti-replay window).
+/// 3) Version must be newer than installed.
+/// 4) sha256 of downloaded bytes must match.
 class UpdateArtifactManifest {
   const UpdateArtifactManifest({
     required this.version,
@@ -21,13 +20,17 @@ class UpdateArtifactManifest {
     required this.url,
     required this.brand,
     required this.platform,
+    this.jti,
+    this.issuedAt,
   });
 
   final String version;
   final String sha256Hex;
   final String url;
   final String brand;
-  final String platform; // android | windows | ios
+  final String platform;
+  final String? jti;
+  final DateTime? issuedAt;
 
   static Map<String, Object?> decodePayload(String jsonBody) {
     final decoded = jsonDecode(jsonBody);
@@ -64,50 +67,62 @@ class UpdateArtifactManifest {
     if (uri == null || uri.scheme != 'https') {
       throw const FormatException('update manifest: url must be https');
     }
+    DateTime? issued;
+    final issuedRaw = payload['issued_at'];
+    if (issuedRaw is String && issuedRaw.isNotEmpty) {
+      issued = DateTime.parse(issuedRaw).toUtc();
+    }
+    final jti = payload['jti'];
     return UpdateArtifactManifest(
       version: version,
       sha256Hex: sha.toLowerCase(),
       url: url,
       brand: brand,
       platform: platform,
+      jti: jti is String ? jti : null,
+      issuedAt: issued,
     );
   }
 }
 
 class UpdateManifestVerifier {
   UpdateManifestVerifier({
-    required this.publicKey,
-    Ed25519VerifyFn? verifyFn,
-  }) : _ed = Ed25519Verifier(
-          publicKeyBytes: publicKey,
-          verifyFn: verifyFn,
-        );
+    Uint8List? publicKey,
+    Ed25519VerifyFnSync? verifyFn,
+    this.seenJtis,
+    this.maxSkew = const Duration(days: 14),
+  }) : publicKey = publicKey ?? TrustRoots.releasePublicKey,
+       _ed = Ed25519Verifier(
+         publicKeyBytes: publicKey ?? TrustRoots.releasePublicKey,
+         verifyFn: verifyFn,
+       ) {
+    TrustRoots.assertReady(this.publicKey, label: 'release');
+  }
 
-  /// Embedded 32-byte Ed25519 public key (release publisher).
   final Uint8List publicKey;
   final Ed25519Verifier _ed;
+  final Set<String>? seenJtis;
+  final Duration maxSkew;
 
-  bool signatureValid(String canonicalPayload, String signatureHex) {
-    try {
-      return _ed.verifyUtf8(canonicalPayload, signatureHex);
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> signatureValid(
+    String canonicalPayload,
+    String signatureHex,
+  ) =>
+      _ed.verifyUtf8Async(canonicalPayload, signatureHex);
 
   static String sha256OfBytes(List<int> bytes) =>
       sha256.convert(bytes).toString();
 
-  /// Verify Ed25519 + brand/platform + newer-than-installed + optional bytes.
-  UpdateArtifactManifest verify({
+  Future<UpdateArtifactManifest> verify({
     required String canonicalPayload,
     required String signatureHex,
     required String expectedBrand,
     required String expectedPlatform,
     required String installedVersion,
     List<int>? artifactBytes,
-  }) {
-    if (!signatureValid(canonicalPayload, signatureHex)) {
+    DateTime? now,
+  }) async {
+    if (!await signatureValid(canonicalPayload, signatureHex)) {
       throw StateError('update manifest: signature rejected');
     }
     final manifest = UpdateArtifactManifest.fromPayload(
@@ -121,6 +136,23 @@ class UpdateManifestVerifier {
     }
     if (compareNumericVersions(manifest.version, installedVersion) <= 0) {
       throw StateError('update manifest: downgrade or equal refused');
+    }
+    final clock = (now ?? DateTime.now()).toUtc();
+    if (manifest.issuedAt != null) {
+      final age = clock.difference(manifest.issuedAt!);
+      if (age.isNegative || age > maxSkew) {
+        throw StateError('update manifest: issued_at outside skew window');
+      }
+    }
+    final jti = manifest.jti;
+    if (jti != null && jti.isNotEmpty) {
+      final seen = seenJtis;
+      if (seen != null) {
+        if (seen.contains(jti)) {
+          throw StateError('update manifest: replayed jti');
+        }
+        seen.add(jti);
+      }
     }
     if (artifactBytes != null) {
       final got = sha256OfBytes(artifactBytes);

@@ -95,6 +95,8 @@ jobs:
             }
 
             const safe = {
+              'route-audit': { workflow: 'route-ops.yml', inputs: { action: 'audit', target: 'pl' } },
+              'route-plan': { workflow: 'route-ops.yml', inputs: { action: 'plan', target: 'pl' } },
               health: { workflow: 'health-check.yml', inputs: {} },
               diag: { workflow: 'diagnostics.yml', inputs: { targets: 'panel,de,fi,pl,ru,ru2' } },
               diagnostics: { workflow: 'diagnostics.yml', inputs: { targets: 'panel,de,fi,pl,ru,ru2' } },
@@ -230,6 +232,11 @@ jobs:
               if (am) target.inputs.action = am[1].toLowerCase();
               if (pm) target.inputs.provider = pm[1].toLowerCase();
               if (tm) target.inputs.target = tm[1];
+            }
+            if (cmd === 'route-audit' || cmd === 'route-plan') {
+              const rm = rest.match(/^target=(de|fi|pl)$/i);
+              if (!rm) { core.setFailed('explicit target=de|fi|pl required'); return; }
+              target.inputs.target = rm[1].toLowerCase();
             }
             if (cmd === 'config-get') {
               const km = rest.match(/kind=([a-z0-9-]+)/i);

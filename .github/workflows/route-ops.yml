@@ -1,0 +1,40 @@
+name: Emergency route ops
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [audit, plan]
+        required: true
+        default: audit
+      target:
+        type: choice
+        options: [de, fi, pl]
+        required: true
+        default: pl
+permissions:
+  contents: read
+concurrency:
+  group: kpax-config-ops
+  cancel-in-progress: false
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH
+        env:
+          KPAX_DEPLOY_SSH_KEY: ${{ secrets.KPAX_DEPLOY_SSH_KEY }}
+          KPAX_DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.KPAX_DEPLOY_SSH_KNOWN_HOSTS }}
+        run: bash tools/ci/ssh_setup.sh
+      - name: Route audit or recovery plan
+        env:
+          PANEL: ${{ secrets.KPAX_DEPLOY_HOST }}
+          ACTION: ${{ inputs.action }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in audit|plan) ;; *) exit 2;; esac
+          case "$TARGET" in de|fi|pl) ;; *) exit 2;; esac
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci route-ops $ACTION $TARGET"

@@ -19,6 +19,9 @@ case "$CMD" in
   diag)
     exec bash "$SCRIPTS/diag.sh" "$@"
     ;;
+  route-ops)
+    exec python3 "$SCRIPTS/route_ops.py" "$@"
+    ;;
   diagnose)
     exec python3 "$SCRIPTS/diagnose_node.py" "$@"
     ;;

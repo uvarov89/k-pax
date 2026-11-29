@@ -102,31 +102,6 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  ThemeData _themeForWindow(ThemeData theme) {
-    if (kIsWeb || !Platform.isWindows || AppBrand.current.isXplm) {
-      return theme;
-    }
-    return theme.copyWith(
-      visualDensity: VisualDensity.compact,
-      appBarTheme: theme.appBarTheme.copyWith(
-        toolbarHeight: 48,
-        titleSpacing: 0,
-      ),
-      iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.all(8),
-          minimumSize: const Size(40, 40),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-      ),
-      listTileTheme: const ListTileThemeData(
-        visualDensity: VisualDensity.compact,
-        minVerticalPadding: 8,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final brand = AppBrand.current;
@@ -136,11 +111,9 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
         title: brand.appName,
         debugShowCheckedModeBanner: false,
         scrollBehavior: brand.isXplm ? const XplmScrollBehavior() : null,
-        theme: _themeForWindow(
-          brand.isXplm
-              ? NordSignalTheme.forPreference(AppThemePreference.dark)
-              : KpaxSpaceTokens.theme,
-        ),
+        theme: brand.isXplm
+            ? NordSignalTheme.forPreference(AppThemePreference.dark)
+            : KpaxSpaceTokens.theme,
         builder: (context, child) {
           final overlay = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
@@ -159,7 +132,15 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
                       child: child ?? const SizedBox.shrink(),
                     ),
                   )
-                : child ?? const SizedBox.shrink(),
+                : ColoredBox(
+                    color: KpaxSpaceTokens.background,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 390),
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
           );
         },
         home: brand.isXplm ? const XplmShell() : const KpaxSpaceScreen(),

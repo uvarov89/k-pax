@@ -109,14 +109,6 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
         ? ServerLocation.auto.id
         : controller.selectedLocation.id;
 
-    final surface = xplm
-        ? XplmColors.surface
-        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
-    final elevated = xplm
-        ? XplmColors.surfaceElevated
-        : (isDark
-              ? KpaxViewColors.surfaceElevated
-              : KpaxViewColors.lightSurfaceElevated);
     final border = xplm
         ? XplmColors.line
         : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder);
@@ -359,9 +351,9 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(
-                      AppLayout.pagePad,
+                      24,
                       AppLayout.hair,
-                      AppLayout.pagePad,
+                      24,
                       AppLayout.block,
                     ),
                     itemCount: locations.length,
@@ -375,25 +367,20 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                       );
                       return Material(
                         key: ValueKey('server-${server.id}'),
-                        color: selected
-                            ? elevated
-                            : surface.withValues(alpha: 0.65),
+                        color: Colors.transparent,
                         borderRadius: radius,
                         child: InkWell(
                           borderRadius: radius,
                           onTap: () => controller.selectLocation(server),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: AppLayout.cardPad,
-                              vertical: AppLayout.stack,
+                              horizontal: 0,
+                              vertical: 14,
                             ),
                             decoration: BoxDecoration(
                               borderRadius: radius,
                               border: Border(
-                                left: BorderSide(
-                                  width: 3,
-                                  color: selected ? accent : Colors.transparent,
-                                ),
+                                top: const BorderSide(color: Color(0xFF29343F)),
                               ),
                             ),
                             child: Row(
@@ -431,15 +418,6 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                                                 : secondary,
                                             fontWeight: FontWeight.w600,
                                             fontSize: 12,
-                                          ),
-                                        ),
-                                      if (server.isAuto)
-                                        Text(
-                                          s.recommended,
-                                          style: TextStyle(
-                                            color: accent,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                     ],
@@ -715,4 +693,3 @@ class _CodexServerRow extends StatelessWidget {
     ),
   );
 }
-

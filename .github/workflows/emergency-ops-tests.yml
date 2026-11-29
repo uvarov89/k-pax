@@ -25,11 +25,14 @@ jobs:
           grep -qi 'widen sudoers' tools/ci/wrappers/scripts/wrappers_install.sh
           grep -q 'digest mismatch' tools/ci/wrappers/scripts/wrappers_install.sh
           grep -q 'wrappers-install' tools/ci/wrappers/kpax-ci
+          grep -q 'wrappers_pack_validate.sh' .github/workflows/wrappers-update.yml
           python3 -c "import yaml; yaml.safe_load(open('.github/workflows/wrappers-update.yml'))"
           grep -q 'environment: production' .github/workflows/wrappers-update.yml
           grep -q 'WRAPPERS' .github/workflows/wrappers-update.yml
           grep -q 'CONFIRM: WRAPPERS' .github/workflows/ops-gateway.yml
           grep -q 'CONFIRM: ROUTEREPAIR' .github/workflows/ops-gateway.yml
+      - run: bash -n tools/ci/wrappers_pack_validate.sh
+      - run: bash tools/ci/tests/test_wrappers_pack_validate.sh
       - run: python3 -m py_compile tools/ci/wrappers/scripts/config_patch.py
 
       - run: bash tools/ci/tests/test_probe_result.sh
@@ -38,3 +41,16 @@ jobs:
       - run: bash tools/ci/tests/test_config_ops_args.sh
       - run: python3 -m unittest discover -s tools/ci/tests -p 'test_config_resolver.py' -v
       - run: bash -n tools/ci/config_ops_runner.sh
+      - run: bash -n tools/ci/wrappers/scripts/backup_name_validate.sh
+      - run: bash tools/ci/tests/test_backup_name_validate.sh
+      - run: bash -n tools/ci/stage_prepare.sh
+      - run: bash tools/ci/tests/test_stage_prepare.sh
+      - name: gateway correlation contract
+        run: |
+          set -euo pipefail
+          grep -q 'kpax-ops-correlation' .github/workflows/ops-gateway.yml
+          grep -q 'run correlation failed' .github/workflows/ops-gateway.yml
+          grep -q 'fp-' .github/workflows/ops-gateway.yml
+          grep -q '15 \* 60 \* 1000' .github/workflows/ops-gateway.yml
+          grep -q 'stat -c %U /tmp/kpax-ci-stage' tools/ci/config_ops_runner.sh
+      - run: python3 -m unittest tools.ci.tests.test_ops_replay -v

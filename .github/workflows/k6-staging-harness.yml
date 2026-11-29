@@ -1,0 +1,14 @@
+name: k6 staging harness contract
+on:
+  pull_request:
+    paths:
+      - 'tools/load/**'
+      - '.github/workflows/k6-staging-harness.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/load/validate_k6_staging.py

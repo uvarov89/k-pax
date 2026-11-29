@@ -41,6 +41,8 @@ jobs:
       - run: bash tools/ci/tests/test_config_ops_args.sh
       - run: python3 -m unittest discover -s tools/ci/tests -p 'test_config_resolver.py' -v
       - run: bash -n tools/ci/config_ops_runner.sh
+      - run: bash -n tools/ci/wrappers/scripts/backup_name_validate.sh
+      - run: bash tools/ci/tests/test_backup_name_validate.sh
       - run: bash -n tools/ci/stage_prepare.sh
       - run: bash tools/ci/tests/test_stage_prepare.sh
       - name: gateway correlation contract

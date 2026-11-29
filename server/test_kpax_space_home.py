@@ -12,7 +12,7 @@ import kpax_templates
 
 
 ROOT = Path(__file__).parent
-BASELINE_FUNCTIONS_SHA256 = '022ec999b56354bb4db4d5bd8c130f4f3b8049a61fccde065f3cba45a0b76cfa'
+BASELINE_FUNCTIONS_SHA256 = 'c97501bf813817939e4032aa17f75650f8220554187251d10b734db0252392dc'
 EXPECTED_XPLM_OUTPUT = (('K-Pax', 'XPLM sample@example.org<div id="ref-modal"></div><div id="gift-modal"></div>', 200), {'landing': True, 'home': True, 'index': True, 'description': 'Description', 'canonical': 'https://k-pax.space/', 'json_ld': '{}', 'faq_fab': True})
 
 

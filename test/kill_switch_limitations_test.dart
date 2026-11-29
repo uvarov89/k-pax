@@ -6,23 +6,29 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 import 'package:pulse_vpn/core/services/settings_repository.dart';
 import 'package:pulse_vpn/core/services/windows_platform.dart';
+import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('capability matrix is honest about Windows', () {
+  test('Windows WFP is implementedUnverified but default force-disabled', () {
     if (kIsWeb) return;
     if (Platform.isWindows) {
       expect(
         KillSwitchCapabilities.current,
-        KillSwitchSupport.unavailable,
+        KillSwitchSupport.implementedUnverified,
       );
-      expect(KillSwitchCapabilities.forceDisabled, isTrue);
+      expect(KillSwitchCapabilities.forceDisabled(), isTrue);
+      expect(
+        KillSwitchCapabilities.forceDisabled(windowsExperimentalWfp: true),
+        isFalse,
+      );
       expect(
         KillSwitchCapabilities.limitationSummary,
-        contains('WFP'),
+        contains('experimental'),
       );
+      expect(WindowsWfpKillSwitch.defaultEnabled, isFalse);
     }
   });
 
@@ -33,7 +39,7 @@ void main() {
         KillSwitchCapabilities.current,
         KillSwitchSupport.implementedUnverified,
       );
-      expect(KillSwitchCapabilities.forceDisabled, isFalse);
+      expect(KillSwitchCapabilities.forceDisabled(), isFalse);
       expect(
         KillSwitchCapabilities.limitationSummary,
         contains('not signed off'),
@@ -41,17 +47,17 @@ void main() {
     }
   });
 
-  test('Windows never hydrates killSwitch from prefs', () async {
+  test('Windows never hydrates killSwitch from prefs without WFP flag', () async {
     if (kIsWeb || !Platform.isWindows) return;
     SharedPreferences.setMockInitialValues({'kill_switch': true});
     SettingsRepository.preferPlaintextForTests = true;
     addTearDown(() => SettingsRepository.preferPlaintextForTests = false);
     final settings = await SettingsRepository().loadProSettings();
     expect(settings.killSwitch, isFalse);
+    expect(settings.windowsExperimentalWfp, isFalse);
   });
 
   test('WindowsFirewall.blockOutboundExceptApp stays a no-op', () async {
-    // Contract: must not install machine-wide BLOCK rules.
     await WindowsFirewall.blockOutboundExceptApp();
   });
 

@@ -37,7 +37,9 @@ import qrcodegen
 import captcha_security
 import device_security
 import kpax_templates
+import ops_metrics
 import payment_security
+import subscription_tiers
 import xplm_templates
 import app_login_security
 
@@ -81,6 +83,13 @@ GRPC_PORT = 8443
 GRPC_SERVICE = "kpax"
 DEVICE_LIMIT = 2
 DEVICE_TTL = 45
+
+
+def effective_device_limit_for_user(plan_id: str | None = None) -> int:
+    """Family/biz tiers only when KPAX_TIERS_ENABLED=1 (default: classic limit)."""
+    return subscription_tiers.effective_device_limit(
+        plan_id, fallback=DEVICE_LIMIT
+    )
 CLIENT_EVENTS_MAX = 50
 CLIENT_EVENTS_BODY_MAX = 64 * 1024
 CLIENT_EVENTS_RATE = 120
@@ -656,7 +665,7 @@ def devices_for_token(token: str) -> tuple[dict | None, str]:
                 }
             )
     return {
-        "limit": DEVICE_LIMIT,
+        "limit": effective_device_limit_for_user(None),
         "online": len(devices),
         "devices": devices,
     }, ""
@@ -8739,7 +8748,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.site_host() != brand()["sub_host"]:
             return False
         path = urlparse(self.path).path
-        if path == "/healthz" or path.startswith("/s/") or path.startswith("/internal/"):
+        if (
+            path == "/healthz"
+            or path == "/reserve/manifest"
+            or path.startswith("/s/")
+            or path.startswith("/internal/")
+        ):
             return False
         self.send_response(308 if self.command == "POST" else 301)
         self.send_header("Location", "https://" + brand()["host"] + self.path)
@@ -8916,6 +8930,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/healthz":
             self.send_bytes(200, "text/plain; charset=utf-8", b"ok\n")
             return
+        if parsed.path == "/reserve/manifest":
+            self.serve_reserve_manifest()
+            return
+        if parsed.path == "/internal/ops-metrics":
+            self.serve_ops_metrics()
+            return
         if parsed.path in ("/admin", "/admin/"):
             self.show_admin(parsed)
             return
@@ -9037,6 +9057,48 @@ class Handler(BaseHTTPRequestHandler):
         if forwarded:
             return forwarded[0]
         return self.client_address[0]
+
+    def serve_ops_metrics(self) -> None:
+        """Allowlisted counters only — no UUIDs / destinations (roadmap F)."""
+        secret = str(CFG.get("limit_secret") or "")
+        header = self.headers.get("Authorization") or ""
+        token = header[7:] if header.startswith("Bearer ") else ""
+        if not secret or len(token) != len(secret) or not hmac.compare_digest(token, secret):
+            self.send_bytes(403, "application/json", b'{"ok":false}\n')
+            return
+        body = json.dumps({"ok": True, "counters": ops_metrics.snapshot()}).encode()
+        self.send_bytes(200, "application/json; charset=utf-8", body)
+
+    def serve_reserve_manifest(self) -> None:
+        """Ed25519-signed reserve endpoints (same panel secondary path until 2nd VPS)."""
+        try:
+            import reserve_signer
+        except ImportError:
+            self.send_bytes(503, "application/json", b'{"ok":false,"error":"signer"}\n')
+            return
+        brand_key = "xplm" if is_xplm() else "kpax"
+        host = brand()["host"]
+        endpoints = [
+            "https://%s/" % host,
+            "https://%s/s/" % brand()["sub_host"],
+        ]
+        try:
+            canonical = reserve_signer.build_payload(
+                brand=brand_key, endpoints=endpoints, version=1
+            )
+            sig = reserve_signer.sign_payload(canonical)
+            env = reserve_signer.envelope(canonical, sig)
+            ops_metrics.incr("connect_ok", node="reserve")
+        except Exception:
+            ops_metrics.incr("connect_fail", node="reserve")
+            msg = json.dumps({"ok": False, "error": "sign_failed"}).encode()
+            self.send_bytes(503, "application/json; charset=utf-8", msg)
+            return
+        self.send_bytes(
+            200,
+            "application/json; charset=utf-8",
+            json.dumps(env).encode(),
+        )
 
     def device_limit(self) -> None:
         nodes = {node["host"] for node in CFG["nodes"]}
@@ -12002,4 +12064,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

@@ -1,0 +1,47 @@
+name: Release Cosign sign
+# Signs release artifacts when a version tag is pushed. Keyless OIDC when
+# available; never embeds private keys in the app (roadmap D / B7).
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to sign (optional)'
+        required: false
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  cosign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3.7.0
+      - name: Sign attached release assets (best-effort)
+        env:
+          COSIGN_YES: "true"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          echo "Signing assets for $TAG (skip if no release assets yet)"
+          assets=$(gh release view "$TAG" --json assets -q '.assets[].url' 2>/dev/null || true)
+          if [ -z "$assets" ]; then
+            echo "No assets on release $TAG — document-only pass"
+            exit 0
+          fi
+          mkdir -p /tmp/rel
+          for url in $assets; do
+            name=$(basename "$url")
+            case "$name" in
+              *.sig|*.sbom|*.json) continue ;;
+            esac
+            gh release download "$TAG" -p "$name" -D /tmp/rel
+            cosign sign-blob --yes "/tmp/rel/$name" --output-signature "/tmp/rel/$name.sig" || true
+            if [ -f "/tmp/rel/$name.sig" ]; then
+              gh release upload "$TAG" "/tmp/rel/$name.sig" --clobber || true
+            fi
+          done

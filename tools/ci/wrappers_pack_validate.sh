@@ -26,4 +26,9 @@ done < <(ls -A "$tmpdir")
 [[ -f "$tmpdir/scripts/wrappers_install.sh" ]] || { echo "STATUS=FAIL missing wrappers_install.sh"; exit 1; }
 grep -q 'NOPASSWD: /usr/local/lib/kpax-ci/kpax-ci' "$tmpdir/scripts/wrappers_install.sh"
 grep -qi 'widen sudoers' "$tmpdir/scripts/wrappers_install.sh"
-echo "STATUS=OK digest=$got"
+# Signature sidecar optional offline; live install uses server/wrappers_sign.py.
+if [[ -f "${TGZ}.sig" ]]; then
+  echo "STATUS=OK digest=$got sig=present"
+else
+  echo "STATUS=OK digest=$got sig=absent (require at install unless KPAX_WRAPPERS_ALLOW_UNSIGNED=1)"
+fi

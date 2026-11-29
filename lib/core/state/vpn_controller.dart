@@ -20,7 +20,10 @@ import 'package:pulse_vpn/core/services/subscription_client.dart';
 import 'package:pulse_vpn/core/services/subscription_link.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
+import 'package:pulse_vpn/core/services/egress_probe.dart';
+import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 import 'package:pulse_vpn/core/services/windows_platform.dart';
+import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 
 enum SubscriptionLinkState { missing, loading, ready, expired, failed }
 
@@ -133,6 +136,9 @@ class VpnController extends ChangeNotifier {
   /// Country that last passed SoftProbe in Автовыбор (persisted).
   String? _lastGoodAutoCountryId;
   bool _lastGoodAutoCountryLoaded = false;
+  /// Last SoftProbe egress (IP/country) for Auto subtitle / diagnostics.
+  EgressProbeResult? lastEgress;
+
   /// Last SoftProbe-OK Reality endpoint (measured sticky; not speculative fronts-first).
   ({String countryId, String host, int port})? _lastGoodEndpoint;
   bool _lastGoodEndpointLoaded = false;
@@ -262,9 +268,15 @@ class VpnController extends ChangeNotifier {
             ? s.reconnectingStatus
             : s.connectingStatus;
       case VpnConnectionState.connected:
-        return s.connectedTo(
-          connectedNode?.countryName ?? effectiveLocation.nameRu,
-        );
+        final name =
+            connectedNode?.countryName ?? effectiveLocation.nameRu;
+        final cc = lastEgress?.countryCode;
+        if (cc != null &&
+            cc.isNotEmpty &&
+            (locationMode == LocationMode.auto || selectedLocation.isAuto)) {
+          return '${s.connectedTo(name)} · $cc';
+        }
+        return s.connectedTo(name);
       case VpnConnectionState.disconnecting:
         return s.disconnectingStatus;
       case VpnConnectionState.error:
@@ -1247,14 +1259,42 @@ class VpnController extends ChangeNotifier {
     _deferredAutoRefreshTimer = null;
   }
 
-  /// Connectivity restored — consume the armed offline deferred retry if any.
+  /// Connectivity restored — deferred sub refresh + serialized reconnect (B3).
   Future<void> onConnectivityRestored() async {
-    if (_disposed || !_deferredAutoRefreshArmed || _deferredAutoRefreshUsed) {
+    if (_disposed) return;
+    if (_deferredAutoRefreshArmed && !_deferredAutoRefreshUsed) {
+      await maybeAutoRefreshSubscription(
+        trigger: SoftAutoRefreshTrigger.deferred,
+      );
+    }
+    // Wi‑Fi↔cell / resume path: only reconnect when we still want the tunnel
+    // and ReconnectGate allows (fail-closed — no silent clearnet Connected).
+    if (ReconnectGate.shouldAttempt(
+      connectionState: connectionState,
+      wantConnected: _wantConnected,
+      reconnectBudget: _reconnectBudget,
+      reconnectInFlight: _reconnectInFlight,
+    )) {
+      // Drop is observed as connected→...; arm a soft reconnect attempt.
+      unawaited(_attemptReconnectFromNetworkChange());
+    }
+  }
+
+  Future<void> _attemptReconnectFromNetworkChange() async {
+    if (_disposed || _reconnectInFlight) return;
+    if (!_wantConnected || connectionState != VpnConnectionState.connected) {
       return;
     }
-    await maybeAutoRefreshSubscription(
-      trigger: SoftAutoRefreshTrigger.deferred,
-    );
+    // Soft re-verify after roam/resume; SoftProbe fail leaves Connected only
+    // until the engine status drop triggers the existing reconnect gate.
+    final service = _service;
+    if (service is! TunnelConnectivityVerifier) return;
+    final verifier = service as TunnelConnectivityVerifier;
+    try {
+      await verifier.verifyConnectivity();
+    } catch (_) {
+      // SoftProbe failed after roam — existing drop/reconnect handlers apply.
+    }
   }
 
   Future<void> _appSettingsWrites = Future<void>.value();
@@ -1393,10 +1433,16 @@ class VpnController extends ChangeNotifier {
   Future<void> updateProSettings(ProSettings settings) async {
     final previous = proSettings;
     // Unsupported platforms must never persist or apply kill switch (P0.6).
-    final normalized = KillSwitchCapabilities.forceDisabled
-        ? settings.copyWith(killSwitch: false)
-        : settings;
+    // Windows WFP only when experimental flag is on (default OFF).
+    var normalized = settings;
+    if (KillSwitchCapabilities.forceDisabled(
+      windowsExperimentalWfp: settings.windowsExperimentalWfp,
+    )) {
+      normalized = settings.copyWith(killSwitch: false);
+    }
     final lifted = proSettings.killSwitch && !normalized.killSwitch;
+    final wfpLifted = proSettings.windowsExperimentalWfp &&
+        !normalized.windowsExperimentalWfp;
     proSettings = normalized;
     notifyListeners();
     try {
@@ -1406,7 +1452,10 @@ class VpnController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
       rethrow;
     }
-    if (lifted) await WindowsFirewall.clear();
+    if (lifted || wfpLifted) {
+      await WindowsFirewall.clear();
+      await WindowsWfpKillSwitch().clear();
+    }
   }
 
   Future<void> refreshServers() async {
@@ -1577,11 +1626,27 @@ class VpnController extends ChangeNotifier {
       await verifier.verifyConnectivity();
     } catch (error) {
       _lastStartWasProbeFail = true;
+      lastEgress = null;
       _diagnostics.logProbeFail(node, error, attempt: _diagAttempt);
       try {
         await _service.disconnect();
       } catch (_) {}
       rethrow;
+    }
+    // Capture structured SoftProbe egress for Auto subtitle / scoring (B1).
+    lastEgress = lastSoftProbeEgress;
+    if (lastEgress != null) {
+      final score = SmartConnectScorer.score(
+        egress: lastEgress,
+        expectedCountryCode: node.countryId,
+      );
+      if (score <= -1000) {
+        _lastStartWasProbeFail = true;
+        try {
+          await _service.disconnect();
+        } catch (_) {}
+        throw StateError('SoftProbe egress inconclusive — refusing Connected');
+      }
     }
     connectedNode = node;
   }

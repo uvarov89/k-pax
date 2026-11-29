@@ -1,13 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 
-/// Honest kill-switch capability matrix (roadmap P0.6).
+/// Honest kill-switch capability matrix (roadmap P0.6 / B2).
 ///
 /// This is **not** device acceptance evidence. Physical leak tests
 /// (crash/sleep/roam/reboot/DNS/IP/IPv6) remain open until run on real devices.
 enum KillSwitchSupport {
-  /// No persistent fail-closed path (Windows WFP not shipped; web N/A).
+  /// No persistent fail-closed path (web / unsupported OS).
   unavailable,
 
   /// Platform APIs exist in-tree; device leak matrix not yet signed off.
@@ -17,9 +18,17 @@ enum KillSwitchSupport {
 class KillSwitchCapabilities {
   KillSwitchCapabilities._();
 
+  /// When true, Windows WFP experimental path may be offered (still default OFF
+  /// in settings). Physical matrix remains unsigned.
+  static bool windowsWfpCodePresent = true;
+
   static KillSwitchSupport get current {
     if (kIsWeb) return KillSwitchSupport.unavailable;
-    if (Platform.isWindows) return KillSwitchSupport.unavailable;
+    if (Platform.isWindows) {
+      return windowsWfpCodePresent && WindowsWfpKillSwitch.isPlatformSupported
+          ? KillSwitchSupport.implementedUnverified
+          : KillSwitchSupport.unavailable;
+    }
     if (Platform.isAndroid || Platform.isIOS) {
       return KillSwitchSupport.implementedUnverified;
     }
@@ -27,18 +36,26 @@ class KillSwitchCapabilities {
   }
 
   /// Settings/connect must never claim fail-closed when unsupported.
-  static bool get forceDisabled =>
-      current == KillSwitchSupport.unavailable;
+  /// Windows: force-disabled unless the user explicitly opts into experimental
+  /// WFP ([windowsExperimentalWfp]); default remains off.
+  static bool forceDisabled({bool windowsExperimentalWfp = false}) {
+    if (current == KillSwitchSupport.unavailable) return true;
+    if (!kIsWeb && Platform.isWindows && !windowsExperimentalWfp) {
+      return true;
+    }
+    return false;
+  }
 
   static String get limitationSummary {
     switch (current) {
       case KillSwitchSupport.unavailable:
-        if (!kIsWeb && Platform.isWindows) {
-          return 'Windows: persistent WFP fail-closed kill switch is not implemented; '
-              'UI must stay off and must not claim traffic is held after a drop.';
-        }
         return 'Kill switch unavailable on this platform.';
       case KillSwitchSupport.implementedUnverified:
+        if (!kIsWeb && Platform.isWindows) {
+          return 'Windows WFP kill switch is experimental and default OFF. '
+              'Enable only on a test box; on failure the app clears filters '
+              'and turns the flag off. Physical leak matrix is not signed off.';
+        }
         return 'Android/iOS kill-switch code paths exist; physical leak matrix '
             '(crash/sleep/roam/reboot/DNS/IP/IPv6) is not signed off.';
     }

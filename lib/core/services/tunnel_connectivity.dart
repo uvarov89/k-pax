@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:pulse_vpn/core/services/egress_probe.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 
 typedef TunnelProbe = Future<bool> Function(Uri endpoint);
+
+/// Last structured SoftProbe egress (CF trace). Cleared on verify start.
+EgressProbeResult? lastSoftProbeEgress;
 
 /// Light post-connect check. 1.0.50 had none (Started == Connected).
 /// Endpoints race in parallel (first success wins) so a blocked gstatic in RU
@@ -20,6 +24,7 @@ Future<void> verifyTunnelConnectivity({
   Duration settle = const Duration(milliseconds: 1300),
   int attemptsPerEndpoint = 2,
 }) async {
+  lastSoftProbeEgress = null;
   final test = probe ?? _probeHttps;
   final endpoints = <Uri>[
     Uri.parse('https://www.gstatic.com/generate_204'),
@@ -203,7 +208,15 @@ Future<bool> _probeHttps(Uri endpoint) async {
     final body = await response.transform(utf8.decoder).join().timeout(
       kSoftProbeTimeout,
     );
-    return body.contains('ip=') && body.contains('loc=');
+    if (body.contains('ip=') && body.contains('loc=')) {
+      final parsed = EgressProbeResult.fromCloudflareTrace(
+        body,
+        source: endpoint.host,
+      );
+      if (parsed.ok) lastSoftProbeEgress = parsed;
+      return true;
+    }
+    return false;
   } finally {
     client.close(force: true);
   }

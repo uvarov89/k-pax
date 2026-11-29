@@ -1,0 +1,24 @@
+name: Server reserve signer tests
+on:
+  pull_request:
+    paths:
+      - 'server/reserve_signer.py'
+      - 'server/test_reserve_signer.py'
+      - 'server/wrappers_sign.py'
+      - 'server/test_wrappers_sign.py'
+      - '.github/workflows/server-reserve-signer-tests.yml'
+permissions:
+  contents: read
+jobs:
+  reserve-signer-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pynacl
+      - run: python -m unittest test_reserve_signer test_wrappers_sign -v

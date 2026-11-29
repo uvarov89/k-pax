@@ -87,6 +87,8 @@ flutter:
     - assets/brand/xplm_profile_logo.png
     - assets/brand/xplm_servers_earth.png
     - assets/brand/xplm_subscription_earth.png
+    - assets/dns_shield/standard.txt
+    - assets/dns_shield/strict.txt
 
   fonts:
     - family: XplmArial

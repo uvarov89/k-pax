@@ -1,0 +1,13 @@
+# K-Pax DNS Shield — standard (opt-in). No browse-history logging.
+# Coarse tracker / adware suffixes only.
+doubleclick.net
+googleadservices.com
+googlesyndication.com
+scorecardresearch.com
+adservice.google.com
+adsrvr.org
+advertising.com
+taboola.com
+outbrain.com
+criteo.com
+moatads.com

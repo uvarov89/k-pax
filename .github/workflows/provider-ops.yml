@@ -76,7 +76,7 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: python3 tools/ci/ruvds_ops.py
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: provider-ops-${{ github.run_id }}

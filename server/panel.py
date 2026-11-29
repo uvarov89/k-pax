@@ -39,7 +39,6 @@ import device_security
 import kpax_templates
 import ops_metrics
 import payment_security
-import subscription_tiers
 import xplm_templates
 import app_login_security
 
@@ -86,10 +85,7 @@ DEVICE_TTL = 45
 
 
 def effective_device_limit_for_user(plan_id: str | None = None) -> int:
-    """Family/biz tiers only when KPAX_TIERS_ENABLED=1 (default: classic limit)."""
-    return subscription_tiers.effective_device_limit(
-        plan_id, fallback=DEVICE_LIMIT
-    )
+    return DEVICE_LIMIT
 CLIENT_EVENTS_MAX = 50
 CLIENT_EVENTS_BODY_MAX = 64 * 1024
 CLIENT_EVENTS_RATE = 120

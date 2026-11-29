@@ -10,8 +10,13 @@ class WindowsFirewall {
   /// Widget tests on Windows: netsh can block on UAC / policy.
   static bool disableForTests = false;
 
+  static bool get _runningUnderFlutterTest =>
+      Platform.resolvedExecutable.toLowerCase().contains('flutter_tester');
+
   static Future<void> clear() async {
-    if (kIsWeb || !Platform.isWindows || disableForTests) return;
+    if (kIsWeb || !Platform.isWindows || disableForTests || _runningUnderFlutterTest) {
+      return;
+    }
     // Drop both brand rule names so white-label leftovers do not stick around.
     for (final name in [
       'K-Pax-KillSwitch',

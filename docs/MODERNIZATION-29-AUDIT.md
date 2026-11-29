@@ -39,7 +39,7 @@ Status scale (honest): **1–2** = strong in-tree + automated tests · **3–4**
 2. libbox bump on candidate + SoftProbe Clash on RU/EU devices.
 3. Load Ed25519 SKs into GitHub Secrets; dual-root fleet rotation.
 4. Docker Desktop up → `docker compose -f docs/monitoring/compose.otel-prometheus-grafana.yml up` live scrape proof.
-5. Production `CONFIRM` (WRAPPERS / OTP / payment / tiers pricing).
+5. Production `CONFIRM` (WRAPPERS / OTP / payment).
 6. External security review hire.
 
 ## Safety

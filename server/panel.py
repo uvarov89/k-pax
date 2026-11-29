@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 import qrcodegen
+import captcha_security
 import kpax_templates
 import xplm_templates
 
@@ -2240,38 +2241,15 @@ def note_captcha_hit(ip: str) -> None:
 
 
 def captcha_secret() -> bytes:
-    raw = str(CFG.get("admin_password_hash") or CFG.get("limit_secret") or "k-pax")
-    return hashlib.sha256(raw.encode("utf-8")).digest()
+    return captcha_security.secret_from_config(CFG)
 
 
 def issue_captcha() -> tuple[str, str]:
-    a = secrets.randbelow(8) + 2
-    b = secrets.randbelow(8) + 2
-    stamp = now_ts()
-    payload = "%d:%d:%d" % (a, b, stamp)
-    sig = hmac.new(captcha_secret(), payload.encode(), hashlib.sha256).hexdigest()[:20]
-    return "%d + %d =" % (a, b), "%s:%s" % (payload, sig)
+    return captcha_security.issue(captcha_secret(), now=now_ts())
 
 
 def captcha_ok(token: str, answer: str) -> bool:
-    parts = (token or "").split(":")
-    if len(parts) != 4:
-        return False
-    a_s, b_s, stamp_s, sig = parts
-    payload = "%s:%s:%s" % (a_s, b_s, stamp_s)
-    expect = hmac.new(captcha_secret(), payload.encode(), hashlib.sha256).hexdigest()[:20]
-    if not hmac.compare_digest(expect, sig):
-        return False
-    try:
-        stamp = int(stamp_s)
-        a = int(a_s)
-        b = int(b_s)
-        value = int((answer or "").strip())
-    except ValueError:
-        return False
-    if now_ts() - stamp > 900:
-        return False
-    return value == a + b
+    return captcha_security.verify(captcha_secret(), token, answer, now=now_ts())
 
 
 def disposable_email(contact: str) -> bool:

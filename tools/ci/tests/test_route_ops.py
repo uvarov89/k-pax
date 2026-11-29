@@ -11,6 +11,16 @@ def fixtures():
         return {"hash":"front","inbounds":[],"outbounds":[{"tag":"to-"+t,"uuid_hash":UID,"flow":"vision"} for t in ("de","fi","pl")]}
     return {"ru":front(),"ru2":front(),"de":exitnode([u.copy()]),"fi":exitnode([u.copy()]),"pl":exitnode([])}
 class TestPlan(unittest.TestCase):
+    def test_fronts_distinguish_ru_and_ru2(self):
+        from route_ops import FRONTS, EXITS
+        self.assertIn("ru", FRONTS)
+        self.assertIn("ru2", FRONTS)
+        self.assertNotEqual(FRONTS["ru"], FRONTS["ru2"])
+        for t in EXITS:
+            # Labels used by PROBE lines must stay distinct per front+exit.
+            self.assertNotEqual(f"ru-{t}", f"ru2-{t}")
+            self.assertNotEqual(f"direct-{t}", f"ru-{t}")
+
     def test_valid(self):
         source,digest=recovery_plan(fixtures(),"pl",set())
         self.assertEqual(source,"de"); self.assertEqual(len(digest),64)

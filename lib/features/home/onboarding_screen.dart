@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:pulse_vpn/features/home/widgets/xplm_home_scene.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 import 'package:flutter/material.dart';
@@ -85,8 +86,8 @@ class OnboardingScreen extends StatelessWidget {
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondary = isDark
-        ? NordColors.textSecondary
-        : NordColors.lightTextSecondary;
+        ? KpaxViewColors.textSecondary
+        : KpaxViewColors.lightTextSecondary;
 
     return NordBackground(
       child: Scaffold(

@@ -12,7 +12,8 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/services/deep_link_service.dart';
 import 'package:pulse_vpn/core/services/network_auto_connect.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
-import 'package:pulse_vpn/features/home/home_screen.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_screen.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/shell/xplm_shell.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_ping_scope.dart';
 
@@ -129,8 +130,6 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final brand = AppBrand.current;
-    // Dark only for all brands (theme switcher removed).
-    const isLight = false;
     return ChangeNotifierProvider.value(
       value: widget.controller,
       child: MaterialApp(
@@ -138,22 +137,18 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
         debugShowCheckedModeBanner: false,
         scrollBehavior: brand.isXplm ? const XplmScrollBehavior() : null,
         theme: _themeForWindow(
-          NordSignalTheme.forPreference(AppThemePreference.dark),
+          brand.isXplm
+              ? NordSignalTheme.forPreference(AppThemePreference.dark)
+              : KpaxSpaceTokens.theme,
         ),
         builder: (context, child) {
           final overlay = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isLight
-                ? Brightness.dark
-                : Brightness.light,
+            statusBarIconBrightness: Brightness.light,
             systemNavigationBarColor: brand.isXplm
                 ? XplmColors.paper
-                : isLight
-                ? NordColors.lightBgBottom
-                : NordColors.bgBottom,
-            systemNavigationBarIconBrightness: isLight
-                ? Brightness.dark
-                : Brightness.light,
+                : KpaxSpaceTokens.background,
+            systemNavigationBarIconBrightness: Brightness.light,
           );
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value: overlay,
@@ -167,7 +162,7 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
                 : child ?? const SizedBox.shrink(),
           );
         },
-        home: brand.isXplm ? const XplmShell() : const HomeScreen(),
+        home: brand.isXplm ? const XplmShell() : const KpaxSpaceScreen(),
       ),
     );
   }

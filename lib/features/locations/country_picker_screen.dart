@@ -1,3 +1,5 @@
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -109,26 +111,28 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
 
     final surface = xplm
         ? XplmColors.surface
-        : (isDark ? NordColors.surface : NordColors.lightSurface);
+        : (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface);
     final elevated = xplm
         ? XplmColors.surfaceElevated
         : (isDark
-              ? NordColors.surfaceElevated
-              : NordColors.lightSurfaceElevated);
+              ? KpaxViewColors.surfaceElevated
+              : KpaxViewColors.lightSurfaceElevated);
     final border = xplm
         ? XplmColors.line
-        : (isDark ? NordColors.border : NordColors.lightBorder);
+        : (isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder);
     final secondary = xplm
         ? XplmColors.ink2
-        : (isDark ? NordColors.textSecondary : NordColors.lightTextSecondary);
+        : (isDark
+              ? KpaxViewColors.textSecondary
+              : KpaxViewColors.lightTextSecondary);
     final muted = xplm
         ? XplmColors.ink3
-        : (isDark ? NordColors.textMuted : NordColors.lightTextMuted);
+        : (isDark ? KpaxViewColors.textMuted : KpaxViewColors.lightTextMuted);
     final barBg = xplm
         ? XplmColors.bgMid
-        : (isDark ? NordColors.bgTop : NordColors.lightBgTop);
-    final accent = xplm ? XplmColors.cyan : NordColors.accent;
-    final accentFill = xplm ? XplmColors.accent : NordColors.accentDim;
+        : (isDark ? KpaxViewColors.bgTop : KpaxViewColors.lightBgTop);
+    final accent = xplm ? XplmColors.cyan : KpaxViewColors.accent;
+    final accentFill = xplm ? XplmColors.accent : KpaxViewColors.accentDim;
 
     final q = _search.text.trim().toLowerCase();
     final livePings = xplm ? context.watch<ServerLatencyMonitor?>() : null;
@@ -159,11 +163,8 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
     final showPinnedAuto =
         xplm && hasCountries && _chip == _RegionChip.all && q.isEmpty;
     final locations = xplm
-        ? [
-            if (showPinnedAuto) ServerLocation.auto,
-            ...countryRows,
-          ]
-        : source.where(matchesSearch).toList();
+        ? [if (showPinnedAuto) ServerLocation.auto, ...countryRows]
+        : source.toList();
 
     if (xplm) {
       return XplmHtmlPage(
@@ -369,7 +370,9 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                     itemBuilder: (context, index) {
                       final server = locations[index];
                       final selected = server.id == selectedId;
-                      final radius = BorderRadius.circular(AppLayout.radiusCard);
+                      final radius = BorderRadius.circular(
+                        AppLayout.radiusCard,
+                      );
                       return Material(
                         key: ValueKey('server-${server.id}'),
                         color: selected
@@ -395,7 +398,9 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                             ),
                             child: Row(
                               children: [
-                                _FlagMark(code: server.countryCode),
+                                KpaxSpaceFlag(
+                                  code: server.isAuto ? '' : server.countryCode,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
@@ -416,27 +421,43 @@ class _CountryPickerScreenState extends State<CountryPickerScreen> {
                                             color: muted,
                                             fontSize: 12,
                                           ),
+                                        )
+                                      else if (server.latencyMs >= 0)
+                                        Text(
+                                          '${server.latencyMs} ms',
+                                          style: TextStyle(
+                                            color: selected
+                                                ? accent
+                                                : secondary,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      if (server.isAuto)
+                                        Text(
+                                          s.recommended,
+                                          style: TextStyle(
+                                            color: accent,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                     ],
                                   ),
                                 ),
-                                if (!server.isAuto && server.latencyMs >= 0)
-                                  Text(
-                                    '${server.latencyMs} ms',
-                                    style: TextStyle(
-                                      color: selected ? accent : secondary,
-                                      fontWeight: FontWeight.w600,
+                                SizedBox(
+                                  width: 28,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Icon(
+                                      selected
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_unchecked,
+                                      color: selected ? accent : muted,
+                                      size: 18,
                                     ),
                                   ),
-                                if (server.isAuto)
-                                  Text(
-                                    s.recommended,
-                                    style: TextStyle(
-                                      color: accent,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -695,37 +716,3 @@ class _CodexServerRow extends StatelessWidget {
   );
 }
 
-class _FlagMark extends StatelessWidget {
-  const _FlagMark({required this.code});
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 36,
-      height: 36,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: isDark
-            ? NordColors.surfaceElevated
-            : NordColors.lightSurfaceElevated,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark ? NordColors.border : NordColors.lightBorder,
-        ),
-      ),
-      child: Text(
-        code == 'AUTO' ? 'AUTO' : code,
-        style: TextStyle(
-          fontSize: code == 'AUTO' ? 8 : 11,
-          fontWeight: FontWeight.w700,
-          color: isDark
-              ? NordColors.textSecondary
-              : NordColors.lightTextSecondary,
-        ),
-      ),
-    );
-  }
-}

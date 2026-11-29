@@ -1,7 +1,7 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'package:pulse_vpn/core/models/connection_models.dart';
-import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
 
 class ModeToggle extends StatelessWidget {
   const ModeToggle({
@@ -23,11 +23,11 @@ class ModeToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: (isDark ? NordColors.surface : NordColors.lightSurface)
+        color: (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface)
             .withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? NordColors.border : NordColors.lightBorder,
+          color: isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder,
         ),
       ),
       child: Row(
@@ -63,12 +63,15 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final selectedBg =
-        isDark ? NordColors.surfaceElevated : NordColors.lightSurfaceElevated;
-    final selectedFg =
-        isDark ? NordColors.textPrimary : NordColors.lightTextPrimary;
-    final idleFg =
-        isDark ? NordColors.textSecondary : NordColors.lightTextSecondary;
+    final selectedBg = isDark
+        ? KpaxViewColors.surfaceElevated
+        : KpaxViewColors.lightSurfaceElevated;
+    final selectedFg = isDark
+        ? KpaxViewColors.textPrimary
+        : KpaxViewColors.lightTextPrimary;
+    final idleFg = isDark
+        ? KpaxViewColors.textSecondary
+        : KpaxViewColors.lightTextSecondary;
 
     return GestureDetector(
       onTap: onTap,

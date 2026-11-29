@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Positive/negative checks for local Semgrep rules. Uses pinned pip Semgrep (no Registry).
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# tools/ci/tests -> repo root is three levels up
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
+[[ -f tools/ci/semgrep/rules/kpax-security.yml ]]
 work=$(mktemp -d)
 export WORK="$work"
 trap 'rm -rf "$work"' EXIT

@@ -57,6 +57,54 @@ print("SBOM component count:", len(components))
 PY
     check grype "$work/grype" "sbom:$work/source.cdx.json" --fail-on high -o json
     ;;
+  semgrep)
+    # Pinned Semgrep container (digest). Local rules only; no Registry; metrics off.
+    # Image is pulled once, then the scan runs with --network=none so source is not uploaded.
+    IMAGE="semgrep/semgrep:1.187.0@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d"
+    RULES_DIR="tools/ci/semgrep/rules"
+    [[ -d "$RULES_DIR" ]]
+    docker pull "$IMAGE" >/dev/null
+    # Write JSON only under $work (private). Public summary via semgrep_report.py.
+    set +e
+    docker run --rm --network=none \
+      -v "$PWD:/src:ro" \
+      -v "$work:/out" \
+      -w /src \
+      -e SEMGREP_SEND_METRICS=off \
+      "$IMAGE" \
+      semgrep scan \
+        --config /src/tools/ci/semgrep/rules \
+        --metrics=off \
+        --disable-version-check \
+        --quiet \
+        --json \
+        --output /out/semgrep.json \
+        --exclude tools/ci/semgrep/testdata \
+        server tools/ci .github/workflows
+    scan_rc=$?
+    set -e
+    # docker/semgrep infra failure (not merely findings)
+    if [[ ! -s "$work/semgrep.json" ]]; then
+      echo "semgrep: FAILED (scanner error; no JSON report; private triage required)"
+      exit 2
+    fi
+    set +e
+    python3 tools/ci/semgrep_report.py "$work/semgrep.json"
+    report_rc=$?
+    set -e
+    # Map: 0 pass, 1 findings, 2 scanner error. Treat findings as job failure.
+    if [[ "$report_rc" -eq 0 ]]; then
+      echo "semgrep: PASS"
+      exit 0
+    elif [[ "$report_rc" -eq 1 ]]; then
+      echo "semgrep: FAILED (findings; private triage required)"
+      exit 1
+    else
+      echo "semgrep: FAILED (scanner error; private triage required)"
+      # Prefer explicit scanner-error even if docker returned findings-style codes.
+      exit 2
+    fi
+    ;;
   *)
     echo 'Unknown security scanner mode' >&2
     exit 2

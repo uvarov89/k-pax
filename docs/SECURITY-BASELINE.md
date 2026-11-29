@@ -10,9 +10,17 @@ Local invocation from the repository root on Linux amd64:
 - bash tools/ci/security_scan.sh secrets
 - bash tools/ci/security_scan.sh dependencies
 - bash tools/ci/security_scan.sh sbom
+- bash tools/ci/security_scan.sh semgrep
+
+Semgrep (local rules only):
+- Pinned container `semgrep/semgrep:1.187.0@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d`
+- Rules live under `tools/ci/semgrep/rules/` (no Semgrep Registry / no `p/` or `r/` configs)
+- Scan runs with `--metrics=off` and Docker `--network=none` after image pull
+- Public logs show only pass/fail and per-rule counts via `tools/ci/semgrep_report.py` (no paths or code snippets)
+- Fixture tests: `bash tools/ci/tests/test_semgrep_rules.sh` and `python3 -m unittest tools.ci.tests.test_semgrep_report`
 
 Coverage boundaries:
 - No claim of vulnerability-free code. Source inventory is not a shipped-binary SBOM. OSV checks pubspec.lock; system packages, native embedded VPN binaries, Windows/iOS installers, and vendored components need separate inventory and scans.
-- Semgrep, native CodeQL build jobs, per-platform SBOMs, attestation/Cosign and release gates remain open. Add them in subsequent reviewed PRs.
+- Native CodeQL build jobs, per-platform SBOMs, attestation/Cosign and release gates remain open. Add them in subsequent reviewed PRs.
 - Do not enable branch protection or auto-deploy solely on the basis of this initial baseline. Establish triage and confirm scanner coverage and successful execution first. Existing production approvals stay intact.
 - See roadmap #29 for acceptance and rollout.

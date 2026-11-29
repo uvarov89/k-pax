@@ -41,7 +41,7 @@ if [[ "$dry" -eq 1 ]]; then
   exit 0
 fi
 
-stamp=$(date -u +%Y%m%dT%H%MZ)
+stamp=$(date -u +%Y%m%dT%H%M%SZ)-$(python3 -c 'import secrets;print(secrets.token_hex(4))')
 mkdir -p /var/backups/k-pax-ci
 bak="/var/backups/k-pax-ci/config-${kind}-pre-${stamp}"
 if [[ -f "$CONFIG_PATH" ]]; then
@@ -52,6 +52,14 @@ else
   # Sentinel so deadman/rollback can undo a first-time create
   printf '%s\n' '# kpax-ci-absent' >"$bak"
   echo "backup=$bak (was-absent)"
+fi
+
+# Arm deadman for network-sensitive kinds unless explicitly --deadman 0
+if [[ "$deadman_set" -eq 0 && "$deadman" -eq 0 && "$CONFIG_DEADMAN_DEFAULT" -eq 1 ]]; then
+  deadman=5
+fi
+if [[ "$deadman" -gt 0 ]]; then
+  bash "$(dirname "$0")/deadman.sh" arm "$stamp" "$deadman" "$kind"
 fi
 
 # Atomic install
@@ -70,13 +78,7 @@ if [[ -n "$CONFIG_SERVICE" ]]; then
   echo "restarted=$CONFIG_SERVICE"
 fi
 
-# Arm deadman for network-sensitive kinds unless explicitly --deadman 0
-if [[ "$deadman_set" -eq 0 && "$deadman" -eq 0 && "$CONFIG_DEADMAN_DEFAULT" -eq 1 ]]; then
-  deadman=5
-fi
-if [[ "$deadman" -gt 0 ]]; then
-  bash "$(dirname "$0")/deadman.sh" arm "$stamp" "$deadman" "$kind"
-fi
+
 
 echo "APPLY_STAMP=$stamp"
 echo "STATUS=OK"

@@ -1,0 +1,20 @@
+name: Emergency ops tests
+on:
+  pull_request:
+    paths:
+      - 'tools/ci/**'
+      - '.github/workflows/route-ops.yml'
+      - '.github/workflows/ops-gateway.yml'
+      - '.github/workflows/emergency-ops-tests.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tools/ci/tests -p 'test_route*.py' -v
+      - run: python3 -m py_compile tools/ci/wrappers/scripts/route_ops.py tools/ci/wrappers/scripts/route_repair.py
+      - run: bash -n tools/ci/wrappers/kpax-ci
+      - run: for f in tools/ci/wrappers/scripts/*.sh; do bash -n "$f"; done
+      - run: python3 -m py_compile tools/ci/wrappers/scripts/config_patch.py

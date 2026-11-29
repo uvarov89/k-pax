@@ -25,11 +25,14 @@ jobs:
           grep -qi 'widen sudoers' tools/ci/wrappers/scripts/wrappers_install.sh
           grep -q 'digest mismatch' tools/ci/wrappers/scripts/wrappers_install.sh
           grep -q 'wrappers-install' tools/ci/wrappers/kpax-ci
+          grep -q 'wrappers_pack_validate.sh' .github/workflows/wrappers-update.yml
           python3 -c "import yaml; yaml.safe_load(open('.github/workflows/wrappers-update.yml'))"
           grep -q 'environment: production' .github/workflows/wrappers-update.yml
           grep -q 'WRAPPERS' .github/workflows/wrappers-update.yml
           grep -q 'CONFIRM: WRAPPERS' .github/workflows/ops-gateway.yml
           grep -q 'CONFIRM: ROUTEREPAIR' .github/workflows/ops-gateway.yml
+      - run: bash -n tools/ci/wrappers_pack_validate.sh
+      - run: bash tools/ci/tests/test_wrappers_pack_validate.sh
       - run: python3 -m py_compile tools/ci/wrappers/scripts/config_patch.py
 
       - run: bash tools/ci/tests/test_probe_result.sh

@@ -72,6 +72,8 @@ jobs:
               *) echo "::error::refuse unexpected wrappers entry $ent"; exit 1 ;;
             esac
           done < <(ls -A tools/ci/wrappers)
+          # Offline digest+layout contract (same checks as on-panel install)
+          bash tools/ci/wrappers_pack_validate.sh /tmp/kpax-wrap-out/wrappers.tgz "$DIGEST"
 
       - name: Setup SSH
         env:

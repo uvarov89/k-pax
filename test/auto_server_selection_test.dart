@@ -54,11 +54,17 @@ const _fiSpare = TunnelNode(
   outbound: {},
 );
 
-class _ScriptedVpnService implements VpnService {
-  _ScriptedVpnService({required this.failHosts});
+class _ScriptedVpnService implements VpnService, TunnelConnectivityVerifier {
+  _ScriptedVpnService({
+    required this.failHosts,
+    this.probeFailHosts = const {},
+  });
 
   final Set<String> failHosts;
+  /// SoftProbe fails for these hosts after engine start (P1.2).
+  final Set<String> probeFailHosts;
   final List<String> startedHosts = [];
+  String? _lastHost;
 
   @override
   Stream<String> get statusStream => const Stream.empty();
@@ -74,13 +80,24 @@ class _ScriptedVpnService implements VpnService {
     required TunnelNode node,
   }) async {
     startedHosts.add(node.host);
+    _lastHost = node.host;
     if (failHosts.contains(node.host)) {
       throw StateError('fail ${node.host}');
     }
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    _lastHost = null;
+  }
+
+  @override
+  Future<void> verifyConnectivity() async {
+    final host = _lastHost;
+    if (host != null && probeFailHosts.contains(host)) {
+      throw StateError('SoftProbe fail $host');
+    }
+  }
 
   @override
   Future<Map<String, int>> probeNodes() async => {};
@@ -182,6 +199,40 @@ void main() {
       'de-spare.invalid',
       'fi-primary.invalid',
     ]);
+  });
+
+  test('inconclusive SoftProbe never shows Connected (P1.2)', () async {
+    final service = _ScriptedVpnService(
+      failHosts: {},
+      probeFailHosts: {
+        'de-primary.invalid',
+        'de-spare.invalid',
+        'fi-primary.invalid',
+        'fi-spare.invalid',
+      },
+    );
+    final c = _readyController(service);
+    addTearDown(c.dispose);
+
+    await c.connect();
+    // connect() returns true after handling; UI must not show protected.
+    expect(c.isConnected, isFalse);
+    expect(c.connectionState, VpnConnectionState.error);
+    expect(c.connectedNode, isNull);
+  });
+
+  test('SoftProbe fail on first host fails over like engine start fail', () async {
+    final service = _ScriptedVpnService(
+      failHosts: {},
+      probeFailHosts: {'de-primary.invalid', 'de-spare.invalid'},
+    );
+    final c = _readyController(service);
+    addTearDown(c.dispose);
+
+    final ok = await c.connect();
+    expect(ok, isTrue);
+    expect(c.isConnected, isTrue);
+    expect(c.connectedNode?.host, 'fi-primary.invalid');
   });
 
   test('manual country does not jump to another country after spare failure', () async {

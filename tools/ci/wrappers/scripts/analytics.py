@@ -156,7 +156,9 @@ try:
     ):
         print(" ", row[0], row[1])
 
-    # Root-cause breakdown for update_fail (error_code × brand × platform × version).
+    # Root-cause breakdown for update_fail.
+    # Historical clients only stored coarse error_code (update_check|download|install);
+    # Android install paths also wrote the installer outcome into `error` (e.g. need_permission).
     print("update_fail_by_error_code")
     for row in conn.execute(
         """
@@ -167,14 +169,37 @@ try:
         (since,),
     ):
         print(" ", row[0], row[1])
+    print("update_fail_by_code_and_error")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(error_code,'?'),
+               CASE
+                 WHEN error IS NULL OR TRIM(error)='' THEN '(empty)'
+                 WHEN length(error)>48 THEN substr(error,1,48)||'…'
+                 ELSE error
+               END,
+               COUNT(*)
+        FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40
+        """,
+        (since,),
+    ):
+        print(" ", row[0], row[1], row[2])
     print("update_fail_by_platform_brand_version")
     for row in conn.execute(
         """
         SELECT COALESCE(platform,'?'), COALESCE(brand,'?'),
-               COALESCE(app_version,'?'), COALESCE(error_code,'?'), COUNT(*)
+               COALESCE(app_version,'?'), COALESCE(error_code,'?'),
+               CASE
+                 WHEN error IS NULL OR TRIM(error)='' THEN '(empty)'
+                 WHEN length(error)>32 THEN substr(error,1,32)||'…'
+                 ELSE error
+               END,
+               COUNT(*)
         FROM client_events
         WHERE event='update_fail' AND created_at>?
-        GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 40
+        GROUP BY 1,2,3,4,5 ORDER BY 6 DESC LIMIT 40
         """,
         (since,),
     ):

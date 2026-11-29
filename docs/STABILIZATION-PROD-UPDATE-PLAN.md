@@ -53,3 +53,34 @@ Client rollback: retarget updater / sideload to **`v1.0.70`** assets (tags `v1.0
 - No user App Store / Play / public Windows release until acceptance.
 - No tariff/price/trial/referral changes.
 - No WFP kill switch default-ON until physical leak matrix passes.
+
+---
+
+## E2E route matrix (post-merge / approved run)
+
+Read-only only. Record timestamps; **never** paste pre-fix 7d analytics as “after”.
+
+| Path | Command | Expect |
+|------|---------|--------|
+| DE direct + RU + RU2 | `/kpax route-audit target=de` | SoftProbe OK; `REQUESTED_TARGET=de` |
+| FI direct + RU + RU2 | `/kpax route-audit target=fi` | SoftProbe OK; `REQUESTED_TARGET=fi` |
+| PL direct + RU + RU2 | `/kpax route-audit target=pl` | SoftProbe OK; `REQUESTED_TARGET=pl` |
+| Fronts+exits SoftProbe | `/kpax e2e` | STATUS=OK for DE/FI/PL (+ fronts) |
+| BG | observe only | Docs: `enabled: false`; users still report `connect_ok` bg — **no mutate** |
+
+Baseline telemetry (label **pre**, run id + UTC): analytics before client sideload of PR tip.  
+After telemetry (label **post**, separate run id): only after field clients emit new `error_code`s + `traffic_confirmed`. Compare ratios, not absolute historical 22.
+
+## Test builds (no user release)
+
+| Platform | Source | Publish |
+|----------|--------|---------|
+| Android K-Pax + X-Plm | PR `vpn-build-smoke` artifacts (debug) or `client-build` signed APK | No Play |
+| Windows K-Pax + X-Plm | PR smoke unsigned zips | No public Release |
+| iOS both brands | Codemagic Internal TestFlight only after explicit approve | No App Store submit |
+
+Rollback client: **`v1.0.70`**.
+
+## update_fail forensics (22 historical)
+
+See `docs/UPDATE-FAIL-FORENSICS.md`. Coarse codes alone are not a fix; finer client codes land with this PR; DB `error` may still recover Android install outcomes after approved `wrappers-update` + analytics.

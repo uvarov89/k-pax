@@ -309,7 +309,7 @@ def softprobe_one(
             except Exception:
                 pass
             if code in ("200", "204"):
-                if expect_ip and ip_got and ip_got != expect_ip:
+                if not expect_ip or not ip_got or ip_got != expect_ip:
                     detail = f"HTTP {code} egress={ip_got} expect={expect_ip}"
                     # retry
                     continue

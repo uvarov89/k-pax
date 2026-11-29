@@ -20,6 +20,10 @@ class SettingsRepository {
   /// remain readable as a one-shot migration (no user data deletion).
   static String brandKey(String key) => '${AppBrand.current.id}.$key';
 
+  /// Whether write/delete may touch unscoped legacy secure keys. Historical
+  /// vault entries belonged to K-Pax only; X-Plm must never wipe them.
+  static bool get mayTouchLegacyUnscopedSecureKeys => AppBrand.current.isKpax;
+
   static const _kLanguage = 'language';
   static const _kTheme = 'theme';
   static const _kNotifications = 'notifications';
@@ -162,7 +166,7 @@ class SettingsRepository {
     // Drop legacy unscoped key only for the brand that owned it (K-Pax).
     // Never delete a key that another brand might still need on a shared vault
     // until that brand has its own branded value (X-Plm never reads legacy).
-    if (AppBrand.current.isKpax) {
+    if (mayTouchLegacyUnscopedSecureKeys) {
       try {
         await _secure.delete(key: key).timeout(_secureTimeout);
       } catch (_) {}
@@ -174,6 +178,9 @@ class SettingsRepository {
     try {
       await _secure.delete(key: brandKey(key)).timeout(_secureTimeout);
     } catch (_) {}
+    // Mirror _secureWrite: unscoped legacy keys are K-Pax-only. X-Plm must
+    // never wipe them on a shared Windows credential vault (logout/clear).
+    if (!mayTouchLegacyUnscopedSecureKeys) return;
     try {
       await _secure.delete(key: key).timeout(_secureTimeout);
     } catch (_) {}

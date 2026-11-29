@@ -21,4 +21,11 @@ void main() {
     final xplm = SettingsRepository.brandKey('secure_login_session');
     expect(kpax, isNot(equals(xplm)));
   });
+
+  test('only K-Pax may touch legacy unscoped secure keys', () {
+    AppBrand.debugReset(AppBrand.kpax);
+    expect(SettingsRepository.mayTouchLegacyUnscopedSecureKeys, isTrue);
+    AppBrand.debugReset(AppBrand.xplm);
+    expect(SettingsRepository.mayTouchLegacyUnscopedSecureKeys, isFalse);
+  });
 }

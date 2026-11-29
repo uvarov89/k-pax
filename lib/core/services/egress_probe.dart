@@ -76,8 +76,9 @@ class SmartConnectScorer {
 
   /// Higher is better. Inconclusive SoftProbe always scores below usable nodes.
   ///
-  /// Country match alone is never enough: missing IP fails closed. When an
-  /// expected country/IP is known, mismatch also fails closed (no soft penalty).
+  /// Missing IP fails closed (country alone ≠ Connected proof). Country
+  /// mismatch is a soft −30 penalty (CF `loc=` can disagree with a working
+  /// exit). Expected exit **IP** mismatch still fails closed.
   static int score({
     required EgressProbeResult? egress,
     String? expectedCountryCode,
@@ -102,11 +103,8 @@ class SmartConnectScorer {
     }
     final wantCc = (expectedCountryCode ?? '').trim().toUpperCase();
     final gotCc = (egress.countryCode ?? '').trim().toUpperCase();
-    if (wantCc.isNotEmpty && gotCc.isNotEmpty && wantCc != gotCc) {
-      return -1000;
-    }
-    if (wantCc.isNotEmpty && gotCc.isNotEmpty && wantCc == gotCc) {
-      s += 50;
+    if (wantCc.isNotEmpty && gotCc.isNotEmpty) {
+      s += wantCc == gotCc ? 50 : -30;
     }
     final wantIp = (expectedExitIp ?? '').trim();
     if (wantIp.isNotEmpty && wantIp != gotIp) {

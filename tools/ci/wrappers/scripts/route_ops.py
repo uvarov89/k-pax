@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 from diagnose_node import softprobe_one
+from route_repair import apply as apply_repair
 
 FRONTS={"ru":"195.133.45.167","ru2":"152.228.112.142"}
 EXITS={"de":("31.77.116.51",2443),"fi":("144.31.169.6",2444),"pl":("2.26.225.213",2445)}
@@ -111,8 +112,8 @@ def test_target(t,e):
     return results
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("action",choices=["audit","plan"])
-    p.add_argument("target",choices=list(EXITS)); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument("action",choices=["audit","plan","apply"])
+    p.add_argument("target",choices=list(EXITS)); p.add_argument("digest",nargs="?",default=""); a=p.parse_args()
     e=load_env()
     nodes=list(FRONTS)+([a.target] if a.action=="audit" else list(EXITS))
     s={k:remote(k,SNAP) for k in nodes}; dest=inbound(s[a.target],443)
@@ -133,6 +134,8 @@ def main():
         raise ValueError("source route not verified healthy")
     print("PLAN source="+source+" target="+a.target+" operation=restore_missing_shared_service_user")
     print("PLAN_DIGEST="+digest)
+    if a.action=="apply":
+        return apply_repair(remote,test_target,s,a.target,source,outbound(s["ru"],a.target)["uuid_hash"],a.digest,digest,before,e)
     print("PLAN_ONLY no production writes")
     return 0
 

@@ -132,6 +132,7 @@ jobs:
               },
             };
             const dangerous = {
+              'route-repair': { workflow: 'route-ops.yml', inputs: { action: 'apply', target: 'pl', digest: '', confirm: 'ROUTEREPAIR' }, needsConfirm: 'CONFIRM: ROUTEREPAIR' },
               backup: { workflow: 'backup.yml', inputs: { confirm: 'BACKUP' }, needsConfirm: 'CONFIRM: BACKUP' },
               deploy: { workflow: 'deploy.yml', inputs: { confirm: 'DEPLOY', paths: 'panel.py', restart: 'false' }, needsConfirm: 'CONFIRM: DEPLOY' },
               rollback: { workflow: 'rollback.yml', inputs: { confirm: 'ROLLBACK', backup_name: '' }, needsConfirm: 'CONFIRM: ROLLBACK' },
@@ -232,6 +233,12 @@ jobs:
               if (am) target.inputs.action = am[1].toLowerCase();
               if (pm) target.inputs.provider = pm[1].toLowerCase();
               if (tm) target.inputs.target = tm[1];
+            }
+            if (cmd === 'route-repair') {
+              const rm = rest.match(/^target=(de|fi|pl)\s+digest=([a-f0-9]{64})$/i);
+              if (!rm) { core.setFailed('explicit target and exact digest required'); return; }
+              target.inputs.target = rm[1].toLowerCase();
+              target.inputs.digest = rm[2].toLowerCase();
             }
             if (cmd === 'route-audit' || cmd === 'route-plan') {
               const rm = rest.match(/^target=(de|fi|pl)$/i);

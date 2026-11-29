@@ -23,7 +23,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: kpax-config-ops
+  # Parallel read audits (de/fi/pl) must not cancel each other.
+  # Mutating apply stays globally serialized.
+  group: ${{ inputs.action == 'apply' && 'kpax-route-ops-mutate' || format('kpax-route-ops-{0}-{1}', inputs.action, inputs.target) }}
   cancel-in-progress: false
 jobs:
   read:

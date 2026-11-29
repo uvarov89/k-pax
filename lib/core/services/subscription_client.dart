@@ -40,7 +40,9 @@ class SubscriptionClient {
         }
         return await _fetchOnce(alt);
       } catch (_) {
-        rethrow;
+        // Preserve the original primary-host failure for diagnostics / UI.
+        // Reserve-path errors must not mask why the subscription first failed.
+        throw primary;
       }
     }
   }

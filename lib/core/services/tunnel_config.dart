@@ -159,6 +159,9 @@ String buildTunnelConfig(
       },
     'route': {
       'auto_detect_interface': true,
+      // Required by sing-box ≥1.12 when outbound dial has no domain_resolver
+      // (IP-literal Reality servers). Keeps 1.0.50 DNS servers unchanged.
+      'default_domain_resolver': 'dns-direct',
       'rules': _routeRules(
         appSettings,
         proxyHost: node.host,

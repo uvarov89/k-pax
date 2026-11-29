@@ -24,14 +24,14 @@ SCRIPTS = Path(__file__).resolve().parent
 def run_bash_resolve(kind: str) -> dict:
     # Source config_paths via bash printenv-style
     script = f"""
-source "{SCRIPTS}/config_paths.sh"
-config_resolve "{kind}" || exit $?
+source "$1/config_paths.sh"
+config_resolve "$2" || exit $?
 printf 'PATH=%s\\n' "$CONFIG_PATH"
 printf 'SERVICE=%s\\n' "$CONFIG_SERVICE"
 printf 'VALIDATOR=%s\\n' "$CONFIG_VALIDATOR"
 printf 'DEADMAN_DEFAULT=%s\\n' "$CONFIG_DEADMAN_DEFAULT"
 """
-    out = subprocess.check_output(["bash", "-c", script], text=True)
+    out = subprocess.check_output(["bash", "-c", script, "config-resolve", str(SCRIPTS), kind], text=True)
     meta = {}
     for line in out.splitlines():
         if "=" in line:

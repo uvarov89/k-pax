@@ -73,8 +73,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Confirm GET
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          [[ "${{ inputs.confirm }}" == "GET" || "${{ inputs.confirm }}" == "CONFIGOPS" ]] || {
+          [[ "$CONFIRM" == "GET" || "$CONFIRM" == "CONFIGOPS" ]] || {
             echo "::error::Use confirm GET"
             exit 1
           }
@@ -107,8 +109,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Confirm CONFIGOPS
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          [[ "${{ inputs.confirm }}" == "CONFIGOPS" ]] || {
+          [[ "$CONFIRM" == "CONFIGOPS" ]] || {
             echo "::error::Mutate requires confirm CONFIGOPS"
             exit 1
           }

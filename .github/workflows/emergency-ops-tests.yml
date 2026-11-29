@@ -21,3 +21,7 @@ jobs:
 
       - run: bash tools/ci/tests/test_probe_result.sh
       - run: python3 -m py_compile tools/ci/wrappers/scripts/diagnose_node.py
+
+      - run: bash tools/ci/tests/test_config_ops_args.sh
+      - run: python3 -m unittest discover -s tools/ci/tests -p 'test_config_resolver.py' -v
+      - run: bash -n tools/ci/config_ops_runner.sh

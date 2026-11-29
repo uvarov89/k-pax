@@ -12,20 +12,7 @@ import ops_metrics
 
 
 def render_prometheus() -> str:
-    lines = [
-        "# HELP kpax_ops_counter Allowlisted ops counters (no PII).",
-        "# TYPE kpax_ops_counter counter",
-    ]
-    for key, value in sorted(ops_metrics.snapshot().items()):
-        # key form: name|node=label
-        name, _, rest = key.partition("|")
-        node = "unknown"
-        if rest.startswith("node="):
-            node = rest[5:]
-        safe_name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in name)
-        safe_node = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in node)
-        lines.append(f'kpax_ops_counter{{name="{safe_name}",node="{safe_node}"}} {int(value)}')
-    return "\n".join(lines) + "\n"
+    return ops_metrics.prometheus_text()
 
 
 def otlp_enabled() -> bool:

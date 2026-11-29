@@ -170,8 +170,8 @@ class AppStrings {
       ? 'Жёсткая маршрутизация в туннеле (strict_route). Полная блокировка интернета при обрыве пока недоступна.'
       : 'Strict routing inside the tunnel. Full fail-closed block after a drop is not available yet.';
   String get killSwitchWindowsUnavailable => isRu
-      ? 'В Windows временно недоступен: защита от утечек при обрыве ещё не реализована.'
-      : 'Temporarily unavailable on Windows: fail-closed leak protection is not implemented yet.';
+      ? 'В Windows доступен экспериментальный WFP kill switch в параметрах соединения. По умолчанию выключен до полной leak-матрицы.'
+      : 'Windows has an experimental WFP kill switch in Connection options. It stays off by default until the full leak matrix is signed off.';
   String get testNodes => isRu ? 'Проверить серверы' : 'Check servers';
   String get testingNodes => isRu ? 'Проверка…' : 'Checking…';
   String get probeEmpty => isRu

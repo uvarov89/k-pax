@@ -78,3 +78,22 @@ def otlp_configured(endpoint: str | None) -> bool:
         return False
     parsed = urlparse(ep)
     return parsed.scheme == "https" and bool(parsed.hostname)
+
+
+def prometheus_text() -> str:
+    """Prometheus exposition format for allowlisted counters (no PII labels)."""
+    lines = [
+        "# HELP kpax_ops_counter Allowlisted ops counters (no PII).",
+        "# TYPE kpax_ops_counter counter",
+    ]
+    for key, value in sorted(snapshot().items()):
+        name, _, rest = key.partition("|")
+        node = "unknown"
+        if rest.startswith("node="):
+            node = rest[5:]
+        safe_name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in name)
+        safe_node = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in node)
+        lines.append(
+            f'kpax_ops_counter{{name="{safe_name}",node="{safe_node}"}} {int(value)}'
+        )
+    return "\n".join(lines) + "\n"

@@ -37,3 +37,16 @@ def invoice_amount_ok(amount: int, currency: str, expected_amount: int) -> bool:
 def claim_update_means_duplicate(updated_rowcount: int) -> bool:
     """After BEGIN IMMEDIATE status flip: anything other than 1 row is a race/duplicate."""
     return updated_rowcount != 1
+
+
+def grant_invoice_outcome(
+    status: str | None,
+    updated_rowcount: int,
+) -> str | None:
+    """Fail-closed grant: duplicate confirm or lost CAS → terminal; else proceed (None)."""
+    early = early_invoice_result(status)
+    if early is not None:
+        return early
+    if claim_update_means_duplicate(updated_rowcount):
+        return "duplicate"
+    return None

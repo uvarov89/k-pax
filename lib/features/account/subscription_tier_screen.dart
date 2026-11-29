@@ -31,18 +31,18 @@ class SubscriptionTierScreen extends StatelessWidget {
                 ),
               ),
             ),
-          _TierTile(
+          _tierTile(
             title: 'Personal',
             subtitle: 'Up to 3 devices · 1 seat',
             enabled: true,
             selected: true,
           ),
-          _TierTile(
+          _tierTile(
             title: 'Family',
             subtitle: 'Up to 6 devices · 5 seats',
             enabled: tiersEnabled,
           ),
-          _TierTile(
+          _tierTile(
             title: 'Business',
             subtitle: 'Up to 25 devices · 25 seats · admin kick',
             enabled: tiersEnabled,
@@ -58,7 +58,7 @@ class SubscriptionTierScreen extends StatelessWidget {
     );
   }
 
-  Widget _TierTile({
+  Widget _tierTile({
     required String title,
     required String subtitle,
     required bool enabled,

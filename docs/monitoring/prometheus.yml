@@ -1,7 +1,26 @@
+# Local Prometheus — scrape mock ops metrics + OTEL collector Prometheus exporter.
 global:
-  scrape_interval: 30s
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/prometheus-alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 scrape_configs:
-  - job_name: kpax-ops-bridge
-    # Replace with a local bridge that maps /internal/ops-metrics → Prometheus text.
+  - job_name: kpax_mock_ops_metrics
+    metrics_path: /internal/ops-metrics
     static_configs:
-      - targets: ["127.0.0.1:9100"]
+      - targets: ["mock-ops-metrics:9108"]
+        labels:
+          env: local
+
+  - job_name: otel_collector
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels:
+          env: local

@@ -33,6 +33,15 @@ class OpsMetricsTests(unittest.TestCase):
         self.assertFalse(m.otlp_configured("http://insecure.example"))
         self.assertTrue(m.otlp_configured("https://otel.example/v1/metrics"))
 
+    def test_prometheus_text_exporter(self):
+        m.incr("payment_granted", node="panel")
+        m.incr("wrappers_install_ok", node="pl")
+        text = m.prometheus_text()
+        self.assertIn("kpax_ops_counter", text)
+        self.assertIn('name="payment_granted"', text)
+        self.assertIn('name="wrappers_install_ok"', text)
+        self.assertNotIn("http://", text)
+
 
 if __name__ == "__main__":
     unittest.main()

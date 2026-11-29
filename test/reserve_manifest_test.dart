@@ -38,7 +38,7 @@ void main() {
       'issued_at': issued,
       'expires_at': expires,
       'endpoints': endpoints,
-      if (jti != null) 'jti': jti,
+      if (jti case final value?) 'jti': value,
     });
   }
 

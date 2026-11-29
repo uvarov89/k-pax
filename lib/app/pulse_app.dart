@@ -141,16 +141,15 @@ class _PulseAppState extends State<PulseApp> with WidgetsBindingObserver {
           NordSignalTheme.forPreference(AppThemePreference.dark),
         ),
         builder: (context, child) {
+          final navBarColor = brand.isXplm
+              ? XplmColors.paper
+              : (isLight ? NordColors.lightBgBottom : NordColors.bgBottom);
           final overlay = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
             statusBarIconBrightness: isLight
                 ? Brightness.dark
                 : Brightness.light,
-            systemNavigationBarColor: brand.isXplm
-                ? XplmColors.paper
-                : isLight
-                ? NordColors.lightBgBottom
-                : NordColors.bgBottom,
+            systemNavigationBarColor: navBarColor,
             systemNavigationBarIconBrightness: isLight
                 ? Brightness.dark
                 : Brightness.light,

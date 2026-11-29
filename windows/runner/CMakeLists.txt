@@ -50,3 +50,10 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+add_executable(wfp_watchdog
+  "../wfp_service/wfp_watchdog_main.cpp"
+)
+target_compile_definitions(wfp_watchdog PRIVATE "NOMINMAX")
+target_compile_options(wfp_watchdog PRIVATE /utf-8)
+target_link_libraries(wfp_watchdog PRIVATE "fwpuclnt.lib" "rpcrt4.lib" "advapi32.lib")

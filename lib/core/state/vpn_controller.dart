@@ -358,6 +358,15 @@ class VpnController extends ChangeNotifier {
     _listenVpnStatus();
     if (!kIsWeb && Platform.isWindows) {
       await WindowsFirewall.clear();
+      final wfpActive = await WindowsWfpKillSwitch().isActive();
+      if (wfpActive &&
+          (!proSettings.windowsExperimentalWfp || !proSettings.killSwitch)) {
+        proSettings = proSettings.copyWith(
+          killSwitch: true,
+          windowsExperimentalWfp: true,
+        );
+        await _repository.saveProSettings(proSettings);
+      }
       if (appSettings.launchAtLogin) {
         await WindowsStartup.setEnabled(true);
       }
@@ -625,19 +634,20 @@ class VpnController extends ChangeNotifier {
         await _service.disconnect().timeout(const Duration(seconds: 2));
       } catch (_) {}
     } finally {
-      if (_disposed) return;
-      _sessionTimer?.cancel();
-      _sessionTimer = null;
-      _connectedAt = null;
-      _hangWatchNode = null;
-      sessionDuration = Duration.zero;
-      uploadBytesPerSec = 0;
-      downloadBytesPerSec = 0;
-      connectedNode = null;
-      connectionState = VpnConnectionState.error;
-      errorMessage = strings.connectFailed;
-      _cancelConnectHangWatchdog();
-      notifyListeners();
+      if (!_disposed) {
+        _sessionTimer?.cancel();
+        _sessionTimer = null;
+        _connectedAt = null;
+        _hangWatchNode = null;
+        sessionDuration = Duration.zero;
+        uploadBytesPerSec = 0;
+        downloadBytesPerSec = 0;
+        connectedNode = null;
+        connectionState = VpnConnectionState.error;
+        errorMessage = strings.connectFailed;
+        _cancelConnectHangWatchdog();
+        notifyListeners();
+      }
     }
   }
 
@@ -1690,9 +1700,8 @@ class VpnController extends ChangeNotifier {
       TunnelProtocol.grpc => TunnelKind.grpc,
       TunnelProtocol.tuic => TunnelKind.tuic,
       TunnelProtocol.message => TunnelKind.message,
-      // Non-default WG/AmneziaWG: no TunnelKind yet — fall through to auto chain
-      // so Happ/Hiddify Reality export paths stay intact.
-      TunnelProtocol.wireguard || TunnelProtocol.amneziaWg => null,
+      TunnelProtocol.wireguard => TunnelKind.wireguard,
+      TunnelProtocol.amneziaWg => TunnelKind.amneziaWg,
     };
     if (forced == null) return chain;
     if (!proSettings.protocolFallback) return [forced];
@@ -2360,6 +2369,8 @@ class VpnController extends ChangeNotifier {
     TunnelKind.message => 4,
     TunnelKind.tls => 5,
     TunnelKind.shadowsocks => 6,
+    TunnelKind.wireguard => 7,
+    TunnelKind.amneziaWg => 8,
   };
 
   static bool _looksLikeEmail(String raw) {

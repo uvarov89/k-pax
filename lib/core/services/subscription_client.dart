@@ -40,7 +40,7 @@ class SubscriptionClient {
         }
         return await _fetchOnce(alt);
       } catch (_) {
-        throw primary;
+        rethrow;
       }
     }
   }

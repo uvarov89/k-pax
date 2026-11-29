@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Layered Reality SoftProbe using dedicated /etc/k-pax/ci-e2e.env (CI-E2E account).
 # Never prints UUID. Never borrows front Reality keys for exits that lack their own.
-# TCP-open alone is NOT success. HTTP success requires egress IP check when expected.
+# TCP-open alone is NOT success. HTTP success requires an observed matching expected egress IP.
 set -euo pipefail
+source "$(dirname "$0")/probe_result.sh"
 
 ENV_FILE="${KPAX_CI_E2E_ENV:-/etc/k-pax/ci-e2e.env}"
 LOG_DIR="${KPAX_CI_E2E_LOG_DIR:-/var/log/k-pax-ci/e2e}"
@@ -53,11 +54,11 @@ redact() {
 
 tcp_check() {
   local host="$1" port="$2"
-  timeout 5 bash -c "echo >/dev/tcp/${host}/${port}" 2>/dev/null
+  timeout 5 bash -c 'echo >"/dev/tcp/$1/$2"' _ "$host" "$port" 2>/dev/null
 }
 
 # SoftProbe: HTTP via mixed inbound. Saves redacted sing-box log on failure.
-# Returns 0 only if HTTP 200/204 AND (optional) egress IP matches expect_ip.
+# Returns 0 only if HTTP 200/204 AND nonempty egress IP matches nonempty expect_ip.
 probe_http() {
   local label="$1" server="$2" port="$3" sni="$4" pbk="$5" sid="$6" expect_ip="${7:-}"
   local listen work cfg log code ip_got="" pid attempt
@@ -106,15 +107,13 @@ PY
       https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/^ip=/{print $2}' || true)
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
+    if probe_result_ok "$code" "$expect_ip" "$ip_got"; then
+      echo "e2e $label SoftProbe HTTP $code OK egress=$ip_got"
+      rm -rf "$work"
+      return 0
+    fi
     if [[ "$code" == "204" || "$code" == "200" ]]; then
-      if [[ -n "$expect_ip" && -n "$ip_got" && "$ip_got" != "$expect_ip" ]]; then
-        echo "E2E_FAIL $label HTTP $code but egress_ip=$ip_got expect=$expect_ip"
-        # continue retries — may be transient
-      else
-        echo "e2e $label SoftProbe HTTP $code OK egress=${ip_got:-n/a}"
-        rm -rf "$work"
-        return 0
-      fi
+      echo "E2E_FAIL $label HTTP $code but egress missing or mismatched"
     fi
     sleep 0.8
   done
@@ -138,8 +137,8 @@ run_path() {
   # label host port sni pbk sid expect_ip required(0|1)
   local label="$1" host="$2" port="$3" sni="$4" pbk="$5" sid="$6" expect_ip="$7" required="$8"
   echo "--- path $label ---"
-  if [[ -z "$host" || -z "$sni" || -z "$pbk" || -z "$sid" ]]; then
-    echo "SKIP $label missing individual Reality params (no key borrowing)"
+  if [[ -z "$host" || -z "$sni" || -z "$pbk" || -z "$sid" || -z "$expect_ip" ]]; then
+    echo "SKIP $label missing individual Reality params or expected egress (no key borrowing)"
     mark "$label" "SKIP_NO_KEYS"
     if [[ "$required" == "1" ]]; then
       TOOL_FAIL=1
@@ -172,10 +171,10 @@ run_path "front-de:${FRONT_HOST}:2443" "$FRONT_HOST" 2443 "$FRONT_SNI" "$FRONT_P
 run_path "front-fi:${FRONT_HOST}:2444" "$FRONT_HOST" 2444 "$FRONT_SNI" "$FRONT_PBK" "$FRONT_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
 run_path "front-pl:${FRONT_HOST}:2445" "$FRONT_HOST" 2445 "$FRONT_SNI" "$FRONT_PBK" "$FRONT_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
 
-# Direct exits — individual keys only; skip if absent (do NOT fall back to front PBK/SID)
-run_path "direct-de:${E2E_DE_HOST:-}:443" "${E2E_DE_HOST:-}" 443 "${E2E_DE_SNI:-}" "${E2E_DE_PBK:-}" "${E2E_DE_SID:-}" "${E2E_EXPECT_DE_IP:-}" 0 || true
-run_path "direct-fi:${E2E_FI_HOST:-}:443" "${E2E_FI_HOST:-}" 443 "${E2E_FI_SNI:-}" "${E2E_FI_PBK:-}" "${E2E_FI_SID:-}" "${E2E_EXPECT_FI_IP:-}" 0 || true
-run_path "direct-pl:${E2E_PL_HOST:-}:443" "${E2E_PL_HOST:-}" 443 "${E2E_PL_SNI:-}" "${E2E_PL_PBK:-}" "${E2E_PL_SID:-}" "${E2E_EXPECT_PL_IP:-}" 0 || true
+# Required direct exits — individual keys and expected egress required.
+run_path "direct-de:${E2E_DE_HOST:-}:443" "${E2E_DE_HOST:-}" 443 "${E2E_DE_SNI:-}" "${E2E_DE_PBK:-}" "${E2E_DE_SID:-}" "${E2E_EXPECT_DE_IP:-}" 1 || true
+run_path "direct-fi:${E2E_FI_HOST:-}:443" "${E2E_FI_HOST:-}" 443 "${E2E_FI_SNI:-}" "${E2E_FI_PBK:-}" "${E2E_FI_SID:-}" "${E2E_EXPECT_FI_IP:-}" 1 || true
+run_path "direct-pl:${E2E_PL_HOST:-}:443" "${E2E_PL_HOST:-}" 443 "${E2E_PL_SNI:-}" "${E2E_PL_PBK:-}" "${E2E_PL_SID:-}" "${E2E_EXPECT_PL_IP:-}" 1 || true
 
 echo "=== node status map ==="
 for k in "${!NODE_STATUS[@]}"; do
@@ -196,30 +195,17 @@ if [[ -d "$LOG_DIR" ]]; then
   fi
 fi
 
-# Honest gates: front-de OR front-fi must OK; front-pl must OK for STATUS=OK
-DE_OK=0; FI_OK=0; PL_OK=0
-[[ "${NODE_STATUS[front-de:${FRONT_HOST}:2443]:-}" == "OK" ]] && DE_OK=1
-[[ "${NODE_STATUS[front-fi:${FRONT_HOST}:2444]:-}" == "OK" ]] && FI_OK=1
-[[ "${NODE_STATUS[front-pl:${FRONT_HOST}:2445]:-}" == "OK" ]] && PL_OK=1
-
+# All six configured paths must pass. Partial fleet health is not overall OK.
 if [[ "$TOOL_FAIL" -ne 0 ]]; then
   echo "STATUS=FAIL"
   echo "CLASS=TOOL"
   echo "DONE"
   exit 1
 fi
-if [[ "$DE_OK" -eq 0 && "$FI_OK" -eq 0 ]]; then
+if [[ "$VPN_FAIL" -ne 0 || "${#NODE_STATUS[@]}" -ne 6 ]] || ! all_routes_ok "${NODE_STATUS[@]}"; then
   echo "STATUS=FAIL"
   echo "CLASS=VPN"
-  echo "E2E_FAIL required front SoftProbe failed (both de and fi)"
-  echo "DONE"
-  exit 1
-fi
-if [[ "$PL_OK" -eq 0 ]]; then
-  echo "STATUS=FAIL"
-  echo "CLASS=VPN"
-  echo "PL_PATH=FAIL"
-  echo "E2E_FAIL Poland front SoftProbe failed — does not green overall (PL config unchanged pending RCA)"
+  echo "E2E_FAIL one or more required paths failed"
   echo "DONE"
   exit 1
 fi

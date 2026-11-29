@@ -5423,6 +5423,29 @@ def home(
         if invited
         else ""
     )
+    if not is_xplm():
+        visible = index and not error and not promo_error
+        document = kpax_templates.render_space_home(
+            public_head=(public_head(
+                "K-Pax — в своём пространстве", HOME_DESC, SITE + "/",
+                seo_json_ld() if visible else "",
+            ) if visible else '<meta name="robots" content="noindex">'),
+            referral_modal=REFERRAL_MODAL,
+            gift_modal=GIFT_MODAL,
+            open_signup=bool(error or notice or restore),
+            open_promo=bool(promo_notice or promo_error or promo_code),
+            note=note, action=action, submit=submit, legal=legal, err=err,
+            contact=html.escape(contact, quote=True),
+            windows_url=html.escape(WINDOWS_APP_URL, quote=True),
+            android_url=html.escape(ANDROID_APP_URL, quote=True),
+            ref_field=ref_field, ref_note=ref_note,
+            promo_note=promo_note, promo_err=promo_err,
+            promo_contact=html.escape(promo_contact or contact, quote=True),
+            promo_code=html.escape(promo_code, quote=True),
+            captcha_fields=captcha_fields,
+        )
+        return 400 if error or promo_error else 200, "text/html; charset=utf-8", document.encode("utf-8")
+
     body = (xplm_templates.HOME if is_xplm() else kpax_templates.HOME).format(
         note=note,
         action=action,

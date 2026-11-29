@@ -1,0 +1,16 @@
+name: Server authentication tests
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-auth-tests.yml'
+permissions:
+  contents: read
+jobs:
+  auth-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile server/panel.py server/app_login_security.py
+      - run: python3 -m unittest discover -s server -p 'test_app_login_security.py' -v

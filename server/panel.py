@@ -36,6 +36,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import qrcodegen
 import kpax_templates
 import xplm_templates
+import app_login_security
 
 CONFIG_PATH = os.environ.get("KPAX_CONFIG") if os.environ.get("KPAX_STAGE") == "1" else None
 CONFIG_PATH = CONFIG_PATH or "/etc/k-pax/config.json"
@@ -447,6 +448,7 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE app_login ADD COLUMN code_hash TEXT NOT NULL DEFAULT ''"
             )
+        app_login_security.migrate(conn, now_ts())
         conn.execute(
             "CREATE INDEX IF NOT EXISTS app_login_user ON app_login(user_id, created_at)"
         )
@@ -2367,27 +2369,13 @@ def new_verify_token() -> str:
     return secrets.token_urlsafe(18)
 
 
-APP_LOGIN_TTL = 30 * 60
-
-
-def new_app_login_token() -> str:
-    return secrets.token_urlsafe(24)
-
-
-def create_app_login(user_id: int, *, code_hash: str = "") -> str:
-    token = new_app_login_token()
+def create_app_login(user_id: int, *, code_hash: str = "") -> tuple[str, str]:
     with LOCK:
         conn = db()
-        conn.execute(
-            """
-            INSERT INTO app_login(token, user_id, brand, created_at, ready_at, consumed_at, code_hash)
-            VALUES(?, ?, ?, ?, 0, 0, ?)
-            """,
-            (token, int(user_id), brand_id(), now_ts(), code_hash or ""),
-        )
-        conn.commit()
-        conn.close()
-    return token
+        try:
+            return app_login_security.issue(conn, brand_id(), int(user_id), code_hash, now_ts())
+        finally:
+            conn.close()
 
 
 def app_login_row(token: str) -> sqlite3.Row | None:
@@ -2403,7 +2391,7 @@ def app_login_row(token: str) -> sqlite3.Row | None:
 
 
 def app_login_expired(row: sqlite3.Row) -> bool:
-    return now_ts() - int(row["created_at"] or 0) > APP_LOGIN_TTL
+    return app_login_security.expired(row, now_ts())
 
 
 def mark_app_login_ready(token: str) -> sqlite3.Row | None:
@@ -2416,7 +2404,7 @@ def mark_app_login_ready(token: str) -> sqlite3.Row | None:
         if row is None:
             conn.close()
             return None
-        if app_login_expired(row):
+        if app_login_expired(row) or int(row["consumed_at"] or 0) > 0:
             conn.close()
             return None
         if int(row["ready_at"] or 0) <= 0:
@@ -2437,6 +2425,7 @@ def consume_app_login(token: str) -> tuple[str, dict]:
     """Return (status, payload). status: pending|ready|expired."""
     with LOCK:
         conn = db()
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
             "SELECT * FROM app_login WHERE token=? AND brand=? LIMIT 1",
             (token, brand_id()),
@@ -2487,7 +2476,7 @@ def app_confirm_url(token: str) -> str:
 def finish_app_login(token: str) -> tuple[sqlite3.Row | None, str]:
     """Confirm ownership for a login session. Returns (user, error)."""
     row = app_login_row(token)
-    if row is None or app_login_expired(row):
+    if row is None or app_login_expired(row) or int(row["consumed_at"] or 0) > 0:
         return None, "Ссылка подтверждения устарела. Запросите вход ещё раз в приложении."
     conn = db()
     user = conn.execute(
@@ -9575,12 +9564,16 @@ class Handler(BaseHTTPRequestHandler):
         if channel == "email":
             email_code = new_email_code()
             code_hash = hash_verify_code(email_code)
-        session = create_app_login(int(user["id"]), code_hash=code_hash)
+        try:
+            session, mail_proof = create_app_login(int(user["id"]), code_hash=code_hash)
+        except app_login_security.LoginRateLimited:
+            self.send_json(429, {"error": "Слишком много запросов входа. Попробуйте позже."})
+            return
         bot_url = bot_app_login_url(session) if channel == "telegram" else ""
         if channel == "email":
             mailed = deliver_app_login_mail(
                 contact,
-                session,
+                mail_proof,
                 str(user["public_id"]),
                 created=created,
                 code=email_code,
@@ -9624,7 +9617,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            session = str((payload or {}).get("session") or "").strip()
+            if not isinstance(payload, dict):
+                raise TypeError("bad payload")
+            session = str(payload.get("session") or "").strip()
             code = str((payload or {}).get("code") or "").strip()
         except (json.JSONDecodeError, UnicodeError, TypeError):
             self.send_json(400, {"status": "error", "error": "Укажите код из письма."})
@@ -9632,12 +9627,20 @@ class Handler(BaseHTTPRequestHandler):
         if not session or not code:
             self.send_json(400, {"status": "error", "error": "Укажите код из письма."})
             return
-        row = app_login_row(session)
-        if row is None or app_login_expired(row):
+        supplied_hash = hash_verify_code(code) if re.fullmatch(r"[0-9]{6}", code) else ""
+        with LOCK:
+            conn = db()
+            try:
+                result = app_login_security.verify_code(conn, brand_id(), session, supplied_hash, now_ts())
+            finally:
+                conn.close()
+        if result == "expired":
             self.send_json(400, {"status": "expired", "error": "Сессия устарела. Запросите вход ещё раз."})
             return
-        stored = str(row["code_hash"] or "")
-        if not stored or not hmac.compare_digest(hash_verify_code(code), stored):
+        if result == "limited":
+            self.send_json(429, {"status": "error", "error": "Слишком много попыток. Запросите вход позже."})
+            return
+        if result != "ok":
             self.send_json(400, {"status": "error", "error": "Неверный код."})
             return
         user, error = finish_app_login(session)
@@ -9877,8 +9880,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"ok": True})
 
     def app_confirm_click(self) -> None:
-        token = (parse_qs(urlparse(self.path).query).get("t") or [""])[0].strip()
-        user, error = finish_app_login(token)
+        proof = (parse_qs(urlparse(self.path).query).get("t") or [""])[0].strip()
+        conn = db()
+        try:
+            token = app_login_security.email_session(conn, brand_id(), proof, now_ts())
+        finally:
+            conn.close()
+        user, error = finish_app_login(token) if token else (None, "Ссылка подтверждения устарела.")
         if error:
             status, kind, payload = app_confirm_page(error=error)
             self.send_bytes(status, kind, payload)
@@ -11585,7 +11593,7 @@ def deliver_verify_mail(user: sqlite3.Row, code: str) -> bool:
 
 def deliver_app_login_mail(
     contact: str,
-    session: str,
+    mail_proof: str,
     public_id: str,
     *,
     created: bool = False,
@@ -11596,7 +11604,7 @@ def deliver_app_login_mail(
     mail = brand_mail()
     if not mail:
         return False
-    link = app_confirm_url(session)
+    link = app_confirm_url(mail_proof)
     code_line = ("Код для приложения: %s\n\n" % code) if code else ""
     code_html = (
         '<p style="margin:0 0 16px;font-size:28px;letter-spacing:4px;font-weight:700">%s</p>'
@@ -11612,7 +11620,7 @@ def deliver_app_login_mail(
             "Аккаунт: %s\n"
             "14 дней бесплатно, без привязки карты.\n"
             "%s"
-            "Введите код в приложении или нажмите ссылку (30 минут):\n%s\n\n"
+            "Введите код в приложении или нажмите ссылку (10 минут):\n%s\n\n"
             "Если вы не регистрировались — удалите письмо."
         ) % (public_id, code_line, link)
         lead = "Добро пожаловать в <b>K-Pax</b>. Аккаунт создан."
@@ -11624,11 +11632,11 @@ def deliver_app_login_mail(
             "Подтвердите вход в приложение K-Pax.\n\n"
             "Аккаунт: %s\n"
             "%s"
-            "Введите код в приложении или откройте ссылку (30 минут):\n%s\n\n"
+            "Введите код в приложении или откройте ссылку (10 минут):\n%s\n\n"
             "Если вы не запрашивали вход — удалите письмо."
         ) % (public_id, code_line, link)
         lead = "Подтвердите вход в приложение <b>K-Pax</b>."
-        sub = "Введите код в приложении или нажмите кнопку. Действует 30 минут."
+        sub = "Введите код в приложении или нажмите кнопку. Действует 10 минут."
     html_body = """<!doctype html>
 <html lang="ru"><body style="margin:0;padding:24px;background:#0e131c;color:#e8eef7;font-family:Segoe UI,Arial,sans-serif">
 <p style="margin:0 0 12px">%s</p>

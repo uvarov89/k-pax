@@ -1,7 +1,7 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'package:pulse_vpn/core/models/connection_models.dart';
-import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
 
 class LocationSegment extends StatelessWidget {
   const LocationSegment({
@@ -24,11 +24,11 @@ class LocationSegment extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: (isDark ? NordColors.surface : NordColors.lightSurface)
+        color: (isDark ? KpaxViewColors.surface : KpaxViewColors.lightSurface)
             .withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? NordColors.border : NordColors.lightBorder,
+          color: isDark ? KpaxViewColors.border : KpaxViewColors.lightBorder,
         ),
       ),
       child: Row(
@@ -67,10 +67,11 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final selectedBg = NordColors.accent;
+    final selectedBg = KpaxViewColors.accent;
     final selectedFg = Colors.white;
-    final idleFg =
-        isDark ? NordColors.textSecondary : NordColors.lightTextSecondary;
+    final idleFg = isDark
+        ? KpaxViewColors.textSecondary
+        : KpaxViewColors.lightTextSecondary;
 
     return Material(
       color: Colors.transparent,

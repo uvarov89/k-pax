@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.84+109
+version: 2.0.1+201
 environment:
   sdk: ^3.11.1
 
@@ -88,6 +88,8 @@ flutter:
     - assets/brand/xplm_profile_logo.png
     - assets/brand/xplm_servers_earth.png
     - assets/brand/xplm_subscription_earth.png
+    - assets/kpax_space/earth-horizon.jpg
+    - assets/kpax_space/icons/
     - assets/dns_shield/standard.txt
     - assets/dns_shield/strict.txt
 
@@ -109,3 +111,13 @@ flutter:
           weight: 700
         - asset: assets/fonts/Manrope-ExtraBold.ttf
           weight: 800
+    - family: KpaxManrope
+      fonts:
+        - asset: assets/kpax_space/fonts/Manrope-Regular.ttf
+          weight: 400
+        - asset: assets/kpax_space/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/kpax_space/fonts/Manrope-SemiBold.ttf
+          weight: 600
+        - asset: assets/kpax_space/fonts/Manrope-Bold.ttf
+          weight: 700

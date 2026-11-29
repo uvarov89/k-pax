@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,8 @@ class DnsShieldScreen extends StatelessWidget {
     final mode = modes[modeIdx];
     final brand = AppBrand.current.appName;
 
-    return Scaffold(
+    final page = Scaffold(
+      backgroundColor: AppBrand.current.isXplm ? null : Colors.transparent,
       appBar: AppBar(title: Text('DNS Shield · $brand')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -86,6 +88,7 @@ class DnsShieldScreen extends StatelessWidget {
         ],
       ),
     );
+    return AppBrand.current.isXplm ? page : NordBackground(child: page);
   }
 }
 

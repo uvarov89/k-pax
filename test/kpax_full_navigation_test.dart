@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pulse_vpn/app/brand/app_brand.dart';
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
+import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
+
+void main() {
+  final actions = KpaxSpaceActions(
+    onPrimary: () {},
+    onSelectLocation: (_) {},
+    onRefreshLocations: () {},
+  );
+
+  testWidgets('production screen slots retain form state between tabs', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: KpaxSpaceUi(
+          data: const KpaxSpaceData(),
+          actions: actions,
+          accountBuilder: (_) =>
+              const TextField(key: ValueKey('real-account-form')),
+          serversBuilder: (_) => const Text('full-country-picker'),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Аккаунт'));
+    await t.pump();
+    await t.enterText(
+      find.byKey(const ValueKey('real-account-form')),
+      'draft@example.com',
+    );
+    await t.tap(find.text('Серверы'));
+    await t.pump();
+    expect(find.text('full-country-picker'), findsOneWidget);
+    await t.tap(find.text('Аккаунт'));
+    await t.pump();
+    expect(find.text('draft@example.com'), findsOneWidget);
+  });
+
+  testWidgets('gear opens full settings instead of reduced fallback', (
+    t,
+  ) async {
+    var opened = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        home: KpaxSpaceUi(
+          data: const KpaxSpaceData(),
+          actions: actions,
+          onOpenSettings: () => opened++,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Настройки'));
+    expect(opened, 1);
+  });
+
+  testWidgets('localized shell uses controller labels', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: KpaxSpaceUi(
+          data: const KpaxSpaceData(
+            english: true,
+            statusLabel: 'Disconnected',
+            primaryLabel: 'Connect',
+          ),
+          actions: actions,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.text('Главная'), findsNothing);
+  });
+
+  test('brand guard preserves legacy colors for X-Plm', () {
+    final pairs = <(Color, Color)>[
+      (KpaxViewColors.surface, NordColors.surface),
+      (KpaxViewColors.textPrimary, NordColors.textPrimary),
+      (KpaxViewColors.accent, NordColors.accent),
+      (KpaxViewColors.danger, NordColors.danger),
+    ];
+    for (final pair in pairs) {
+      if (AppBrand.current.isXplm) {
+        expect(pair.$1, pair.$2);
+      } else {
+        expect(pair.$1, isNot(pair.$2));
+      }
+    }
+  });
+}

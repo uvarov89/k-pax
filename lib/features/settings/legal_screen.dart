@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:pulse_vpn/app/brand/app_brand.dart';
 
@@ -13,7 +14,9 @@ class LegalScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? NordColors.textMuted : NordColors.lightTextMuted;
+    final muted = isDark
+        ? KpaxViewColors.textMuted
+        : KpaxViewColors.lightTextMuted;
     final scaffold = Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(

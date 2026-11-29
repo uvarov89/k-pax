@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Shared runner for .github/workflows/config-ops.yml
 set -euo pipefail
+source "$(dirname "$0")/lib/config_ops_args.sh"
+if ! config_ops_validate; then
+  echo "STATUS=FAIL invalid config-ops inputs" >&2
+  exit 2
+fi
 mkdir -p out
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
 SCP=(scp -o BatchMode=yes -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
@@ -23,7 +28,6 @@ esac
 FAIL=0
 IFS=',' read -ra items <<< "$TARGETS"
 for id in "${items[@]}"; do
-  id="$(echo "$id" | xargs)"
   [[ -n "$id" ]] || continue
   host="${HOSTS[$id]:-}"
   [[ -n "$host" ]] || { echo "FAIL unknown target $id" | tee "out/${id}.txt"; FAIL=1; continue; }
@@ -79,7 +83,7 @@ for id in "${items[@]}"; do
           args+=(--deadman "$DEADMAN")
         fi
         # shellcheck disable=SC2029
-        if ! "${SSH[@]}" "gha@${host}" "sudo $CI config-apply ${args[*]}" > "out/${id}-apply.txt" 2>&1; then
+        if ! "${SSH[@]}" "gha@${host}" "$(remote_argv sudo "$CI" config-apply "${args[@]}")" > "out/${id}-apply.txt" 2>&1; then
           echo "FAIL apply $id" | tee -a "out/${id}-apply.txt"
           FAIL=1
         fi
@@ -88,9 +92,9 @@ for id in "${items[@]}"; do
     rollback)
       # shellcheck disable=SC2029
       if [[ -n "${BACKUP_NAME:-}" ]]; then
-        remote="sudo $CI config-rollback $KIND $BACKUP_NAME"
+        remote="$(remote_argv sudo "$CI" config-rollback "$KIND" "$BACKUP_NAME")"
       else
-        remote="sudo $CI config-rollback $KIND"
+        remote="$(remote_argv sudo "$CI" config-rollback "$KIND")"
       fi
       if ! "${SSH[@]}" "gha@${host}" "$remote" > "out/${id}-rollback.txt" 2>&1; then
         FAIL=1
@@ -111,7 +115,7 @@ for id in "${items[@]}"; do
       fi
       # Pass patch tokens as separate args (no secrets allowed by allowlist)
       # shellcheck disable=SC2086
-      if ! "${SSH[@]}" "gha@${host}" "sudo $CI config-patch ${args[*]} -- ${PATCH_SET}" \
+      if ! "${SSH[@]}" "gha@${host}" "$(remote_argv sudo "$CI" config-patch "${args[@]}" -- "${PATCH_ARGS[@]}")" \
         | tee "out/${id}-patch.txt"; then
         echo "FAIL patch $id" | tee -a "out/${id}-patch.txt"
         FAIL=1

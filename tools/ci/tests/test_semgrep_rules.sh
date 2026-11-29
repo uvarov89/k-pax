@@ -52,8 +52,9 @@ except Exception as exc:
     raise SystemExit(f"{label}: bad JSON ({type(exc).__name__})") from None
 errs=data.get("errors") or []
 n=len(data.get("results") or [])
-# Refuse to print paths or code. Surface scanner errors distinctly.
-print(f"{label}: findings={n} errors={len(errs)} expect={expect}")
+# Refuse to print paths, code, or raw error payloads.
+kinds=sorted({str(e.get('type') or e.get('level') or 'err') for e in errs})
+print(f"{label}: findings={n} errors={len(errs)} err_types={','.join(kinds) or '-'} expect={expect}")
 if errs and n==0 and expect=="findings":
     raise SystemExit(f"{label}: scanner error (no findings)")
 if expect=="findings" and n<1:

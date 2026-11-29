@@ -13,6 +13,6 @@ Local invocation from the repository root on Linux amd64:
 
 Coverage boundaries:
 - No claim of vulnerability-free code. Source inventory is not a shipped-binary SBOM. OSV checks pubspec.lock; system packages, native embedded VPN binaries, Windows/iOS installers, and vendored components need separate inventory and scans.
-- Semgrep, native CodeQL build jobs, per-platform SBOMs, attestation/Cosign and release gates remain open. Add them in subsequent reviewed PRs.
+- Local Semgrep (pinned CLI, repo rules, redacted public summary) is tracked in modernization PRs — still not a “clean” guarantee. Native CodeQL build jobs, per-platform SBOMs, attestation/Cosign and release gates remain open.
 - Do not enable branch protection or auto-deploy solely on the basis of this initial baseline. Establish triage and confirm scanner coverage and successful execution first. Existing production approvals stay intact.
 - See roadmap #29 for acceptance and rollout.

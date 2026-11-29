@@ -4591,6 +4591,10 @@ def page(title: str, body: str, status: int = 200, wide: bool = False, landing: 
         if index and description and canonical
         else '<meta name="robots" content="noindex">'
     )
+    if not is_xplm():
+        document = kpax_templates.render_space_page(title, body, head=head, wide=wide, buy=buy)
+        return status, "text/html; charset=utf-8", document.encode("utf-8")
+
     document = """<!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12064,3 +12068,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

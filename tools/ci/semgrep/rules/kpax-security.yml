@@ -1,0 +1,26 @@
+rules:
+  - id: kpax.subprocess-shell-true
+    languages:
+      - python
+    severity: ERROR
+    message: subprocess with shell=True is refused in scanned trees
+    paths:
+      exclude:
+        - "**/test_*.py"
+        - "**/*_test.py"
+        - "**/tests/**"
+    pattern-regex: "subprocess\\.(?:run|call|Popen|check_call|check_output)\\([^\\n]*shell\\s*=\\s*True"
+
+  - id: kpax.hardcoded-pem-private-key
+    languages:
+      - generic
+    severity: ERROR
+    message: hardcoded PEM private key material must not appear in source
+    pattern-regex: "-----BEGIN(?: RSA| OPENSSH| EC)? PRIVATE KEY-----"
+
+  - id: kpax.semgrep-registry-config
+    languages:
+      - generic
+    severity: ERROR
+    message: Semgrep Registry/cloud configs are refused; use local rules only
+    pattern-regex: "--config(?:=|\\s+)(?:p/|r/|https?://)"

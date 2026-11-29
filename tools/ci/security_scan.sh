@@ -57,6 +57,44 @@ print("SBOM component count:", len(components))
 PY
     check grype "$work/grype" "sbom:$work/source.cdx.json" --fail-on high -o json
     ;;
+  semgrep)
+    # Pinned Semgrep CLI via pip (version gate). Local rules only; no Registry; metrics off.
+    # Source is not uploaded: --metrics=off and no Semgrep App login / Registry configs.
+    RULES="tools/ci/semgrep/rules/kpax-security.yml"
+    [[ -f "$RULES" ]]
+    python3 -m venv "$work/venv"
+    "$work/venv/bin/pip" -q install --no-cache-dir "semgrep==1.187.0"
+    "$work/venv/bin/semgrep" --version | head -1 | grep -q '1.187.0'
+    export SEMGREP_SEND_METRICS=off
+    set +e
+    "$work/venv/bin/semgrep" scan \
+      --config "$RULES" \
+      --metrics=off \
+      --disable-version-check \
+      --quiet \
+      --json \
+      --output "$work/semgrep.json" \
+      server tools/ci .github/workflows
+    set -e
+    if [[ ! -s "$work/semgrep.json" ]]; then
+      echo "semgrep: FAILED (scanner error; no JSON report; private triage required)"
+      exit 2
+    fi
+    set +e
+    python3 tools/ci/semgrep_report.py "$work/semgrep.json"
+    report_rc=$?
+    set -e
+    if [[ "$report_rc" -eq 0 ]]; then
+      echo "semgrep: PASS"
+      exit 0
+    elif [[ "$report_rc" -eq 1 ]]; then
+      echo "semgrep: FAILED (findings; private triage required)"
+      exit 1
+    else
+      echo "semgrep: FAILED (scanner error; private triage required)"
+      exit 2
+    fi
+    ;;
   *)
     echo 'Unknown security scanner mode' >&2
     exit 2

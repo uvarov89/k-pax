@@ -1,0 +1,2 @@
+# Semgrep local rules encode detection regexes that resemble secret markers.
+tools/ci/semgrep/rules/**

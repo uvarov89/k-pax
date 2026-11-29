@@ -53,6 +53,9 @@ final class AppBrand {
   Uri appDevices() => Uri.parse('https://$host/app/devices');
   Uri appDevicesKick() => Uri.parse('https://$host/app/devices/kick');
   Uri appClientEvents() => Uri.parse('https://$host/app/client-events');
+  /// Signed reserve control-plane manifest (no subscription token in URL).
+  Uri reserveManifest() => Uri.parse('https://$host/reserve/manifest');
+  String get brandId => isXplm ? 'xplm' : 'kpax';
 
   String inviteLink(String id) => 'https://$host/?ref=$id';
 

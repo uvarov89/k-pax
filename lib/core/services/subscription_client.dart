@@ -2,9 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:pulse_vpn/app/brand/app_brand.dart';
+import 'package:pulse_vpn/core/services/reserve_client.dart';
 import 'package:pulse_vpn/core/services/subscription_link.dart';
 
 class SubscriptionClient {
+  SubscriptionClient({
+    ReserveClient? reserveClient,
+    this.enableReserveFallback = true,
+  }) : _reserve = reserveClient;
+
+  final ReserveClient? _reserve;
+  final bool enableReserveFallback;
+  final Set<String> _seenReserveJtis = {};
+
   /// Brand + OS so panel admin can show Android / iOS / Windows.
   String get _ua {
     final brand = AppBrand.current.appName;
@@ -17,6 +27,81 @@ class SubscriptionClient {
   }
 
   Future<FetchedSubscription> fetch(Uri uri) async {
+    try {
+      return await _fetchOnce(uri);
+    } on SubscriptionRejected {
+      rethrow;
+    } catch (primary) {
+      if (!enableReserveFailover) rethrow;
+      try {
+        final alt = await _rewriteViaReserve(uri);
+        if (alt == null || alt == uri) {
+          throw primary;
+        }
+        return await _fetchOnce(alt);
+      } catch (_) {
+        throw primary;
+      }
+    }
+  }
+
+  bool get enableReserveFailover => enableReserveFallback;
+
+  /// Fetch signed reserve manifest and remap subscription URI onto a verified
+  /// https base. Subscription token stays in the path only — never sent to
+  /// the reserve manifest request.
+  Future<Uri?> _rewriteViaReserve(Uri original) async {
+    final brand = AppBrand.current;
+    final reserve =
+        _reserve ??
+        ReserveClient(
+          httpGet: _httpGetBody,
+          seenJtis: _seenReserveJtis,
+        );
+    final manifest = await reserve.fetchVerified(
+      manifestUrl: brand.reserveManifest(),
+      expectedBrand: brand.brandId,
+      minVersion: 1,
+    );
+    final base = ReserveClient.primaryApiBase(manifest);
+    if (base == null) return null;
+    final baseUri = Uri.parse(base);
+    // Preserve /s/<token> path; only swap host. Refuse if original had userinfo.
+    if (original.userInfo.isNotEmpty) {
+      throw StateError('subscription: refuse URI with userinfo');
+    }
+    return original.replace(
+      scheme: 'https',
+      host: baseUri.host,
+      port: baseUri.hasPort ? baseUri.port : null,
+    );
+  }
+
+  Future<String> _httpGetBody(Uri url) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(url).timeout(
+        const Duration(seconds: 15),
+      );
+      request.headers.set(HttpHeaders.userAgentHeader, _ua);
+      // Explicitly no Authorization / Cookie — reserve must stay token-free.
+      final response = await request.close().timeout(
+        const Duration(seconds: 20),
+      );
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw HttpException('reserve ${response.statusCode}');
+      }
+      return body;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<FetchedSubscription> _fetchOnce(Uri uri) async {
     final client = HttpClient();
     try {
       final request = await client

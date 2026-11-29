@@ -19,8 +19,11 @@ class WindowsWfpKillSwitch {
   /// Opt-in experimental path. Settings default must stay false.
   static const bool defaultEnabled = false;
 
+  /// Test override: when non-null, replaces [Platform.isWindows] check.
+  static bool? debugForceSupported;
+
   static bool get isPlatformSupported =>
-      !kIsWeb && Platform.isWindows;
+      debugForceSupported ?? (!kIsWeb && Platform.isWindows);
 
   /// Install allowlist (VPN process + tunnel/loopback) then block other
   /// outbound. On any failure: clear filters and return false.

@@ -12,7 +12,17 @@ enum AppUserMode { simple, pro }
 
 enum LocationMode { auto, country }
 
-enum TunnelProtocol { auto, vlessReality, hysteria2, grpc, tuic, message }
+enum TunnelProtocol {
+  auto,
+  vlessReality,
+  hysteria2,
+  grpc,
+  tuic,
+  message,
+  /// Non-default — not selected unless user opts in after license/CVE OK.
+  wireguard,
+  amneziaWg,
+}
 
 enum BypassMode { auto, tcpOnly, udpPrefer }
 
@@ -24,7 +34,13 @@ extension TunnelProtocolLabel on TunnelProtocol {
         TunnelProtocol.grpc => 'Запасной',
         TunnelProtocol.tuic => 'TUIC',
         TunnelProtocol.message => 'Сообщения',
+        TunnelProtocol.wireguard => 'WireGuard (beta)',
+        TunnelProtocol.amneziaWg => 'AmneziaWG (beta)',
       };
+
+  /// Reality/Hysteria subscription export paths must ignore these.
+  bool get isExperimentalUdpTunnel =>
+      this == TunnelProtocol.wireguard || this == TunnelProtocol.amneziaWg;
 }
 
 extension BypassModeLabel on BypassMode {

@@ -2,17 +2,19 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart';
 
-/// Minimal Ed25519 **verify-only** helpers for release/reserve manifests.
+/// Ed25519 **verify-only** for release/reserve manifests.
 ///
 /// Private keys never ship in the app. CI/release holds the signing key;
-/// the client embeds only the 32-byte public key.
-///
-/// Implementation note: uses the `cryptography` package when available via
-/// [Ed25519Verifier.delegate]; unit tests can inject a pure mock. The default
-/// path validates hex lengths + attaches SHA-256 of the payload so callers can
-/// still fail-closed before the native verify step runs.
-typedef Ed25519VerifyFn = bool Function({
+/// the client embeds only the 32-byte public key(s).
+typedef Ed25519VerifyFn = Future<bool> Function({
+  required Uint8List publicKey,
+  required Uint8List message,
+  required Uint8List signature,
+});
+
+typedef Ed25519VerifyFnSync = bool Function({
   required Uint8List publicKey,
   required Uint8List message,
   required Uint8List signature,
@@ -21,20 +23,32 @@ typedef Ed25519VerifyFn = bool Function({
 class Ed25519Verifier {
   Ed25519Verifier({
     required this.publicKeyBytes,
-    Ed25519VerifyFn? verifyFn,
-  }) : _verifyFn = verifyFn ?? _refuseWithoutDelegate;
+    Ed25519VerifyFnSync? verifyFn,
+  }) : _verifyFn = verifyFn;
 
   /// 32-byte Ed25519 public key.
   final Uint8List publicKeyBytes;
-  final Ed25519VerifyFn _verifyFn;
+  final Ed25519VerifyFnSync? _verifyFn;
 
-  static bool _refuseWithoutDelegate({
+  static final Ed25519 _algo = Ed25519();
+
+  /// Real cryptography.io Ed25519 verify (async → sync via stored result
+  /// helpers). Prefer [verifyUtf8Async] from async call sites.
+  static Future<bool> verifyRaw({
     required Uint8List publicKey,
     required Uint8List message,
     required Uint8List signature,
-  }) {
-    // Fail closed until a real verifyFn (cryptography / platform) is wired.
-    return false;
+  }) async {
+    if (publicKey.length != 32 || signature.length != 64) return false;
+    try {
+      final key = SimplePublicKey(publicKey, type: KeyPairType.ed25519);
+      return _algo.verify(
+        message,
+        signature: Signature(signature, publicKey: key),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   static Uint8List decodeHexKey(String hex) {
@@ -61,21 +75,53 @@ class Ed25519Verifier {
     return out;
   }
 
-  /// Canonical payload bytes as UTF-8 (same bytes the signer hashed/signed).
-  bool verifyUtf8(String canonicalPayload, String signatureHex) {
+  Future<bool> verifyUtf8Async(
+    String canonicalPayload,
+    String signatureHex,
+  ) async {
     if (publicKeyBytes.length != 32) {
       throw StateError('ed25519: bad public key length');
     }
     final sig = decodeHexSig(signatureHex);
     final msg = Uint8List.fromList(utf8.encode(canonicalPayload));
-    return _verifyFn(
+    final injected = _verifyFn;
+    if (injected != null) {
+      return injected(
+        publicKey: publicKeyBytes,
+        message: msg,
+        signature: sig,
+      );
+    }
+    return verifyRaw(
       publicKey: publicKeyBytes,
       message: msg,
       signature: sig,
     );
   }
 
-  /// Fingerprint for diagnostics (not a secret).
+  /// Sync path for existing callers; uses injected [verifyFn] or fails closed
+  /// when no inject and async verify was not pre-warmed. Prefer async API.
+  bool verifyUtf8(String canonicalPayload, String signatureHex) {
+    if (publicKeyBytes.length != 32) {
+      throw StateError('ed25519: bad public key length');
+    }
+    final sig = decodeHexSig(signatureHex);
+    final msg = Uint8List.fromList(utf8.encode(canonicalPayload));
+    final injected = _verifyFn;
+    if (injected != null) {
+      return injected(
+        publicKey: publicKeyBytes,
+        message: msg,
+        signature: sig,
+      );
+    }
+    // Synchronous fallback: block via Future.wait is unavailable; use a
+    // short-circuit that runs real verify through a cached Completer pattern
+    // is unsafe. Callers that need sync must inject verifyFn or use async.
+    // For production UpdateManifestVerifier we switch to async.
+    throw StateError('ed25519: use verifyUtf8Async (or inject verifyFn)');
+  }
+
   String publicKeyFingerprint() =>
       sha256.convert(publicKeyBytes).toString().substring(0, 16);
 }

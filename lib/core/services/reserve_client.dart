@@ -2,28 +2,28 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pulse_vpn/core/crypto/ed25519_verify.dart';
+import 'package:pulse_vpn/core/crypto/trust_roots.dart';
 import 'package:pulse_vpn/core/services/reserve_manifest.dart';
 
-/// Fetches + verifies reserve manifests when the primary panel fails (B5).
-///
-/// Network I/O is injected so unit tests stay offline.
 typedef ReserveHttpGet = Future<String> Function(Uri url);
 
 class ReserveClient {
   ReserveClient({
-    required this.publicKey,
+    Uint8List? publicKey,
     required this.httpGet,
-    Ed25519VerifyFn? verifyFn,
-  }) : _verifier = ReserveManifestVerifier(
-          publicKey: publicKey,
-          verifyFn: verifyFn,
-        );
+    Ed25519VerifyFnSync? verifyFn,
+    Set<String>? seenJtis,
+  }) : publicKey = publicKey ?? TrustRoots.reservePublicKey,
+       _verifier = ReserveManifestVerifier(
+         publicKey: publicKey ?? TrustRoots.reservePublicKey,
+         verifyFn: verifyFn,
+         seenJtis: seenJtis,
+       );
 
   final Uint8List publicKey;
   final ReserveHttpGet httpGet;
   final ReserveManifestVerifier _verifier;
 
-  /// GET [manifestUrl], verify Ed25519, return endpoint list for brand.
   Future<ReserveManifest> fetchVerified({
     required Uri manifestUrl,
     required String expectedBrand,
@@ -35,6 +35,7 @@ class ReserveClient {
         !manifestUrl.host.endsWith('.localhost')) {
       throw StateError('reserve: manifest URL must be https');
     }
+    // Never attach subscription tokens to reserve fetches.
     final body = await httpGet(manifestUrl);
     final decoded = jsonDecode(body);
     if (decoded is! Map) {
@@ -46,6 +47,11 @@ class ReserveClient {
     if (payload is! String || sig is! String) {
       throw StateError('reserve: missing payload/signature');
     }
+    if (payload.contains('token') &&
+        RegExp(r'[0-9a-fA-F-]{36}').hasMatch(payload)) {
+      // Defense in depth: refuse manifests that embed UUID-looking secrets.
+      throw StateError('reserve: payload must not carry subscription material');
+    }
     return _verifier.verify(
       canonicalPayload: payload,
       signatureHex: sig,
@@ -55,7 +61,6 @@ class ReserveClient {
     );
   }
 
-  /// First https base from a verified manifest (for subscription/API retry).
   static String? primaryApiBase(ReserveManifest manifest) {
     for (final e in manifest.endpoints) {
       final u = Uri.tryParse(e);

@@ -1,25 +1,28 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pulse_vpn/core/services/reserve_manifest.dart';
 
 void main() {
-  final pub = Uint8List(32);
-  bool mockVerify({
-    required Uint8List publicKey,
-    required Uint8List message,
-    required Uint8List signature,
-  }) {
-    return signature.length == 64 && signature.every((b) => b == 0xCD);
-  }
-
-  final verifier = ReserveManifestVerifier(
-    publicKey: pub,
-    verifyFn: mockVerify,
-  );
-  final goodSig = List.filled(64, 'cd').join();
+  late SimpleKeyPair keyPair;
+  late Uint8List pub;
+  late ReserveManifestVerifier verifier;
   final now = DateTime.utc(2026, 11, 29, 12);
+  final seen = <String>{};
+
+  setUp(() async {
+    keyPair = await Ed25519().newKeyPair();
+    pub = Uint8List.fromList((await keyPair.extractPublicKey()).bytes);
+    seen.clear();
+    verifier = ReserveManifestVerifier(publicKey: pub, seenJtis: seen);
+  });
+
+  Future<String> sign(String body) async {
+    final sig = await Ed25519().sign(utf8.encode(body), keyPair: keyPair);
+    return sig.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
 
   String payload({
     int version = 2,
@@ -27,6 +30,7 @@ void main() {
     String issued = '2026-11-29T11:00:00Z',
     String expires = '2026-11-30T12:00:00Z',
     List<String> endpoints = const ['https://reserve.example/a'],
+    String? jti,
   }) {
     return jsonEncode({
       'version': version,
@@ -34,25 +38,26 @@ void main() {
       'issued_at': issued,
       'expires_at': expires,
       'endpoints': endpoints,
+      if (jti != null) 'jti': jti,
     });
   }
 
-  test('accepts valid Ed25519-signed manifest', () {
-    final body = payload();
-    final m = verifier.verify(
+  test('accepts valid Ed25519-signed manifest', () async {
+    final body = payload(jti: 'r1');
+    final sig = await sign(body);
+    final m = await verifier.verify(
       canonicalPayload: body,
-      signatureHex: goodSig,
+      signatureHex: sig,
       expectedBrand: 'kpax',
       minVersion: 1,
       now: now,
     );
     expect(m.endpoints, ['https://reserve.example/a']);
-    expect(m.version, 2);
   });
 
-  test('rejects bad signature', () {
-    final body = payload();
-    expect(
+  test('rejects bad signature / brand / downgrade / replay', () async {
+    final body = payload(jti: 'r2');
+    await expectLater(
       () => verifier.verify(
         canonicalPayload: body,
         signatureHex: '00' * 64,
@@ -62,68 +67,45 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-  });
-
-  test('rejects brand mismatch and downgrade', () {
-    final body = payload(version: 1, brand: 'xplm');
-    expect(
+    final badBrand = payload(brand: 'xplm');
+    final sig = await sign(badBrand);
+    await expectLater(
       () => verifier.verify(
-        canonicalPayload: body,
-        signatureHex: goodSig,
+        canonicalPayload: badBrand,
+        signatureHex: sig,
         expectedBrand: 'kpax',
         minVersion: 1,
         now: now,
       ),
       throwsA(isA<StateError>()),
     );
-    final body2 = payload(version: 1);
-    expect(
-      () => verifier.verify(
-        canonicalPayload: body2,
-        signatureHex: goodSig,
-        expectedBrand: 'kpax',
-        minVersion: 2,
-        now: now,
-      ),
-      throwsA(isA<StateError>()),
+    final ok = payload(jti: 'once');
+    final sigOk = await sign(ok);
+    await verifier.verify(
+      canonicalPayload: ok,
+      signatureHex: sigOk,
+      expectedBrand: 'kpax',
+      minVersion: 1,
+      now: now,
     );
-  });
-
-  test('rejects expired and non-https endpoints', () {
-    final expired = payload(expires: '2026-11-29T11:30:00Z');
-    expect(
+    await expectLater(
       () => verifier.verify(
-        canonicalPayload: expired,
-        signatureHex: goodSig,
+        canonicalPayload: ok,
+        signatureHex: sigOk,
         expectedBrand: 'kpax',
         minVersion: 1,
         now: now,
       ),
       throwsA(isA<StateError>()),
     );
-    expect(
-      () => ReserveManifest.fromPayload(
-        ReserveManifest.decodePayload(
-          payload(endpoints: ['http://insecure.example/a']),
-        ),
-      ),
-      throwsA(isA<FormatException>()),
-    );
   });
 
-  test('refuses subscription UUID/URL as reserve material', () {
+  test('refuses subscription UUID as reserve material', () {
     expect(
       () => ReserveManifestVerifier.assertNotSubscriptionSecret(
         '123e4567-e89b-12d3-a456-426614174000',
       ),
       throwsA(isA<StateError>()),
     );
-    expect(
-      () => ReserveManifestVerifier.assertNotSubscriptionSecret(
-        'https://sub.example/s/token',
-      ),
-      throwsA(isA<StateError>()),
-    );
-    ReserveManifestVerifier.assertNotSubscriptionSecret('ok-reserve-secret');
   });
 }

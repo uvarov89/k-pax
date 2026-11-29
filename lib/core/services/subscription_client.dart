@@ -36,12 +36,13 @@ class SubscriptionClient {
       try {
         final alt = await _rewriteViaReserve(uri);
         if (alt == null || alt == uri) {
-          throw primary;
+          rethrow;
         }
         return await _fetchOnce(alt);
       } catch (_) {
         // Preserve the original primary-host failure for diagnostics / UI.
         // Reserve-path errors must not mask why the subscription first failed.
+        // ignore: use_rethrow_when_possible -- nested catch; rethrow would mask primary
         throw primary;
       }
     }

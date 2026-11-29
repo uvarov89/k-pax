@@ -52,12 +52,12 @@ PORT = 8787
 TRIAL_DAYS = 14
 REFERRAL_DAYS = 15
 HAPP_PROVIDER_ID = "07f8ajp6"
-WINDOWS_APP_VERSION = "1.0.81"
+WINDOWS_APP_VERSION = "2.0.1"
 # Public site links stay on k-pax.space; GitHub assets are for redirects + updater JSON.
 WINDOWS_APP_URL = "https://k-pax.space/download/windows"
 WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.81-windows/K-Pax-Setup-1.0.81.exe"
+    "v2.0.1-windows/K-Pax-Setup-2.0.1.exe"
 )
 # Forward fix after 1.0.79–1.0.83 SoftProbe regression (telemetry 2026-11-27).
 ANDROID_APP_VERSION = "1.0.84"

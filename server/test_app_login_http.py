@@ -6,6 +6,7 @@ import secrets
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -65,7 +66,7 @@ class AppLoginHTTPTests(unittest.TestCase):
         email = secrets.token_hex(8) + "@example.invalid"
         token = secrets.token_urlsafe(24)
         now = self.panel.now_ts()
-        with self.panel.db() as conn:
+        with closing(self.panel.db()) as conn, conn:
             conn.execute("""INSERT INTO users(public_id,token,contact,uuid,hy2_password,created_at,expires_at,active,verified,brand)
                           VALUES(?,?,?,?,?,?,?,1,1,?)""",
                          (("KP-" if brand == "kpax" else "XP-") + secrets.token_hex(8), token, email,
@@ -77,8 +78,12 @@ class AppLoginHTTPTests(unittest.TestCase):
         self.assertEqual(status, 200)
         session = body["session"]
         mail = self.panel.STAGE_MAIL[-1][2]
-        proof = re.search(r"/app/confirm\\?t=([A-Za-z0-9_-]+)", mail).group(1)
-        code = re.search(r"(?<![0-9])([0-9]{6})(?![0-9])", mail).group(1)
+        proof_match = re.search(r"/app/confirm\?t=([A-Za-z0-9_-]+)", mail)
+        code_match = re.search(r"(?<![0-9])([0-9]{6})(?![0-9])", mail)
+        self.assertIsNotNone(proof_match, "Stage email must contain a confirmation link")
+        self.assertIsNotNone(code_match, "Stage email must contain a six-digit code")
+        proof = proof_match.group(1)
+        code = code_match.group(1)
         self.assertNotEqual(session, proof)
         self.assertIn("https://" + ("k-pax.space" if brand == "kpax" else "x-plm.online") + "/app/confirm", mail)
         return session, proof, code

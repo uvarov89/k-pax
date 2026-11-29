@@ -29,6 +29,8 @@ abstract final class KpaxSpaceTokens {
   static const tap = 48.0;
   static ThemeData get theme => ThemeData(
     useMaterial3: true,
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
     brightness: Brightness.dark,
     scaffoldBackgroundColor: background,
     fontFamily: font,
@@ -261,7 +263,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
         child: Scaffold(
           body: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+              constraints: const BoxConstraints(maxWidth: 390),
               child: KpaxEarthBackground(
                 home: !settings && tab == KpaxSpaceTab.home,
                 child: SafeArea(
@@ -301,7 +303,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
 
   double get pad => MediaQuery.sizeOf(context).width < 360 ? 20 : 24;
   Widget _header() => Padding(
-    padding: EdgeInsets.fromLTRB(pad, 12, pad - 8, 8),
+    padding: EdgeInsets.fromLTRB(pad, 23, pad, 12),
     child: Row(
       children: [
         if (settings)
@@ -314,7 +316,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
           child: Text(
             settings ? 'Настройки' : 'K-Pax',
             style: const TextStyle(
-              fontSize: 26,
+              fontSize: 24,
               height: 1.25,
               fontWeight: FontWeight.w600,
               letterSpacing: -.8,
@@ -415,7 +417,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
                                 : s.$1,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              fontSize: 28,
+                              fontSize: 26,
                               height: 1.3,
                               fontWeight: FontWeight.w600,
                               letterSpacing: -.8,
@@ -887,7 +889,9 @@ class KpaxSpacePower extends StatelessWidget {
     child: SizedBox(
       width: 184,
       height: 184,
-      child: _OrbitRing(connected: connected, busy: busy,
+      child: _OrbitRing(
+        connected: connected,
+        busy: busy,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Material(
@@ -922,31 +926,63 @@ class KpaxSpacePower extends StatelessWidget {
 }
 
 class _OrbitRing extends StatefulWidget {
-  const _OrbitRing({required this.connected,required this.busy,required this.child});
-  final bool connected,busy;
+  const _OrbitRing({
+    required this.connected,
+    required this.busy,
+    required this.child,
+  });
+  final bool connected, busy;
   final Widget child;
   @override
-  State<_OrbitRing> createState()=>_OrbitRingState();
+  State<_OrbitRing> createState() => _OrbitRingState();
 }
-class _OrbitRingState extends State<_OrbitRing> with SingleTickerProviderStateMixin {
-  late final orbit=AnimationController(vsync:this);
-  void sync(){
-    final animate=(widget.connected || widget.busy) && !MediaQuery.disableAnimationsOf(context) && TickerMode.of(context);
-    final period=Duration(milliseconds:widget.busy?1500:7200);
-    if(animate && (!orbit.isAnimating || orbit.duration!=period)){orbit.duration=period;orbit.repeat();}
-    if(!animate){orbit.stop();orbit.value=0;}
+
+class _OrbitRingState extends State<_OrbitRing>
+    with SingleTickerProviderStateMixin {
+  late final orbit = AnimationController(vsync: this);
+  void sync() {
+    final animate =
+        (widget.connected || widget.busy) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.of(context);
+    final period = Duration(milliseconds: widget.busy ? 1500 : 7200);
+    if (animate && (!orbit.isAnimating || orbit.duration != period)) {
+      orbit.duration = period;
+      orbit.repeat();
+    }
+    if (!animate) {
+      orbit.stop();
+      orbit.value = 0;
+    }
   }
+
   @override
-  void didChangeDependencies(){super.didChangeDependencies();sync();}
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    sync();
+  }
+
   @override
-  void didUpdateWidget(_OrbitRing old){super.didUpdateWidget(old);sync();}
+  void didUpdateWidget(_OrbitRing old) {
+    super.didUpdateWidget(old);
+    sync();
+  }
+
   @override
-  void dispose(){orbit.dispose();super.dispose();}
+  void dispose() {
+    orbit.dispose();
+    super.dispose();
+  }
+
   @override
-  Widget build(BuildContext context)=>CustomPaint(painter:_PowerPainter(widget.connected, widget.busy, orbit),child:widget.child);
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _PowerPainter(widget.connected, widget.busy, orbit),
+    child: widget.child,
+  );
 }
+
 class _PowerPainter extends CustomPainter {
-  _PowerPainter(this.connected, this.busy, this.orbit):super(repaint:orbit);
+  _PowerPainter(this.connected, this.busy, this.orbit) : super(repaint: orbit);
   final Animation<double> orbit;
   final bool connected, busy;
   @override
@@ -960,28 +996,39 @@ class _PowerPainter extends CustomPainter {
     canvas.drawCircle(c, 80, p..color = const Color(0xFF3B444D));
     if (connected) {
       final phase = orbit.value * 2 * math.pi;
-      final ember = .55 * math.sin(phase * 5)
-          + .30 * math.sin(phase * 9)
-          + .15 * math.sin(phase * 14);
+      final ember =
+          .55 * math.sin(phase * 5) +
+          .30 * math.sin(phase * 9) +
+          .15 * math.sin(phase * 14);
       final halo = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5
         ..color = KpaxSpaceTokens.accent.withValues(alpha: .62 + .09 * ember)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
       canvas.drawCircle(c, 89, halo);
-      canvas.drawCircle(c, 90, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = KpaxSpaceTokens.accent.withValues(alpha: .88));
+      canvas.drawCircle(
+        c,
+        90,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = KpaxSpaceTokens.accent.withValues(alpha: .88),
+      );
     }
     if (connected || busy) {
-      final angle=orbit.value*2*math.pi-math.pi/2;
-      final point=c+Offset(math.cos(angle),math.sin(angle))*90;
-      canvas.drawCircle(point,4,Paint()..color=KpaxSpaceTokens.accent.withValues(alpha:.48)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));
-      canvas.drawCircle(point,1.8,Paint()..color=KpaxSpaceTokens.accent);
+      final angle = orbit.value * 2 * math.pi - math.pi / 2;
+      final point = c + Offset(math.cos(angle), math.sin(angle)) * 90;
+      canvas.drawCircle(
+        point,
+        4,
+        Paint()
+          ..color = KpaxSpaceTokens.accent.withValues(alpha: .48)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+      canvas.drawCircle(point, 1.8, Paint()..color = KpaxSpaceTokens.accent);
       canvas.drawArc(
         Rect.fromCircle(center: c, radius: 90),
-        angle-math.pi*.45,
+        angle - math.pi * .45,
         math.pi * .45,
         false,
         Paint()
@@ -994,7 +1041,8 @@ class _PowerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PowerPainter old) => old.connected != connected || old.busy != busy;
+  bool shouldRepaint(covariant _PowerPainter old) =>
+      old.connected != connected || old.busy != busy;
 }
 
 class KpaxSpaceBottomNav extends StatelessWidget {
@@ -1016,21 +1064,9 @@ class KpaxSpaceBottomNav extends StatelessWidget {
     child: Row(
       children: [
         for (final item in [
-          (
-            KpaxSpaceTab.home,
-            Icons.home_outlined,
-            (english ? 'Home' : 'Главная'),
-          ),
-          (
-            KpaxSpaceTab.servers,
-            Icons.public_outlined,
-            (english ? 'Servers' : 'Серверы'),
-          ),
-          (
-            KpaxSpaceTab.account,
-            Icons.person_outline,
-            (english ? 'Account' : 'Аккаунт'),
-          ),
+          (KpaxSpaceTab.home, '⌂', (english ? 'Home' : 'Главная')),
+          (KpaxSpaceTab.servers, '◎', (english ? 'Servers' : 'Серверы')),
+          (KpaxSpaceTab.account, '♙', (english ? 'Account' : 'Аккаунт')),
         ])
           Expanded(
             child: Semantics(
@@ -1047,18 +1083,21 @@ class KpaxSpaceBottomNav extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      Text(
                         item.$2,
-                        size: 25,
-                        color: tab == item.$1
-                            ? KpaxSpaceTokens.accent
-                            : KpaxSpaceTokens.secondary,
+                        style: TextStyle(
+                          fontSize: 21,
+                          height: 1.3,
+                          color: tab == item.$1
+                              ? KpaxSpaceTokens.accent
+                              : KpaxSpaceTokens.secondary,
+                        ),
                       ),
                       const SizedBox(height: 5),
                       Text(
                         item.$3,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10,
                           height: 1.5,
                           fontWeight: FontWeight.w500,
                           color: tab == item.$1
@@ -1193,8 +1232,12 @@ class KpaxSpaceFlag extends StatelessWidget {
     }
     if (colors == null) {
       final iso = code.trim().toUpperCase();
-      if (!RegExp(r'^[A-Z]{2}$').hasMatch(iso)) return const Icon(Icons.public_outlined, size: 28);
-      return Text(String.fromCharCodes(iso.codeUnits.map((c) => 0x1F1E6 + c - 65)), style: const TextStyle(fontSize: 24));
+      if (!RegExp(r'^[A-Z]{2}$').hasMatch(iso))
+        return const Icon(Icons.public_outlined, size: 28);
+      return Text(
+        String.fromCharCodes(iso.codeUnits.map((c) => 0x1F1E6 + c - 65)),
+        style: const TextStyle(fontSize: 24),
+      );
     }
     return ClipOval(
       child: SizedBox(

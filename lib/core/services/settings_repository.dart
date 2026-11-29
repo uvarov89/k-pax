@@ -36,11 +36,15 @@ class SettingsRepository {
   static const _kBypass = 'bypass';
   static const _kDns = 'dns_auto';
   static const _kKillSwitch = 'kill_switch';
+  static const _kWinWfp = 'windows_experimental_wfp';
   static const _kIpv6 = 'ipv6';
   /// One-shot: old default IPv6=enabled leaked clearnet IPv6 / broke Telegram.
   static const _kIpv6TunFix = 'ipv6_tun_fix_v1';
   static const _kFallback = 'protocol_fallback';
   static const _kReconnect = 'reconnect_policy';
+  static const _kDnsShield = 'dns_shield_mode';
+  static const _kTrustedNets = 'trusted_network_ids';
+  static const _kPauseTrusted = 'pause_vpn_on_trusted';
   static const _kUserId = 'user_id';
   static const _kReferralCode = 'referral_code';
   static const _kPlan = 'subscription_plan';
@@ -177,8 +181,11 @@ class SettingsRepository {
         BypassMode.auto,
       ),
       dnsAutomatic: p.getBool(_kDns) ?? true,
+      windowsExperimentalWfp: p.getBool(_kWinWfp) ?? false,
       // Never hydrate true when the platform cannot fail-closed (P0.6).
-      killSwitch: KillSwitchCapabilities.forceDisabled
+      killSwitch: KillSwitchCapabilities.forceDisabled(
+            windowsExperimentalWfp: p.getBool(_kWinWfp) ?? false,
+          )
           ? false
           : (p.getBool(_kKillSwitch) ?? true),
       ipv6Mode: _enumAt(Ipv6Mode.values, p.getInt(_kIpv6), Ipv6Mode.disabled),
@@ -188,6 +195,9 @@ class SettingsRepository {
         p.getInt(_kReconnect),
         ReconnectPolicy.normal,
       ),
+      dnsShieldModeIndex: p.getInt(_kDnsShield) ?? 0,
+      trustedNetworkIds: p.getStringList(_kTrustedNets) ?? const [],
+      pauseVpnOnTrustedNetwork: p.getBool(_kPauseTrusted) ?? false,
     );
   }
 
@@ -197,9 +207,13 @@ class SettingsRepository {
     await p.setInt(_kBypass, settings.bypassMode.index);
     await p.setBool(_kDns, settings.dnsAutomatic);
     await p.setBool(_kKillSwitch, settings.killSwitch);
+    await p.setBool(_kWinWfp, settings.windowsExperimentalWfp);
     await p.setInt(_kIpv6, settings.ipv6Mode.index);
     await p.setBool(_kFallback, settings.protocolFallback);
     await p.setInt(_kReconnect, settings.reconnectPolicy.index);
+    await p.setInt(_kDnsShield, settings.dnsShieldModeIndex);
+    await p.setStringList(_kTrustedNets, settings.trustedNetworkIds);
+    await p.setBool(_kPauseTrusted, settings.pauseVpnOnTrustedNetwork);
   }
 
   Future<UserAccount?> loadAccount() async {

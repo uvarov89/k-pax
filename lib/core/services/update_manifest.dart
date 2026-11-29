@@ -1,15 +1,19 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:pulse_vpn/core/crypto/ed25519_verify.dart';
 import 'package:pulse_vpn/core/services/windows_update.dart';
 
-/// Signed update artifact descriptor (roadmap P1.6).
+/// Signed update artifact descriptor (roadmap B7 — Ed25519).
 ///
 /// Trust steps (fail closed):
-/// 1) HMAC signature over canonical JSON with a **release** key (not sub token).
+/// 1) Ed25519 signature over canonical UTF-8 JSON with embedded **public** key.
 /// 2) Version must be newer than installed (reject downgrade/equal).
 /// 3) sha256 of downloaded bytes must match.
 /// Authenticode / Play signing remain platform-native gates outside this module.
+///
+/// HMAC roots are no longer accepted in-app.
 class UpdateArtifactManifest {
   const UpdateArtifactManifest({
     required this.version,
@@ -71,29 +75,30 @@ class UpdateArtifactManifest {
 }
 
 class UpdateManifestVerifier {
-  UpdateManifestVerifier({required this.releaseHmacKey});
+  UpdateManifestVerifier({
+    required this.publicKey,
+    Ed25519VerifyFn? verifyFn,
+  }) : _ed = Ed25519Verifier(
+          publicKeyBytes: publicKey,
+          verifyFn: verifyFn,
+        );
 
-  final List<int> releaseHmacKey;
-
-  String sign(String canonicalPayload) {
-    final hmac = Hmac(sha256, releaseHmacKey);
-    return hmac.convert(utf8.encode(canonicalPayload)).toString();
-  }
+  /// Embedded 32-byte Ed25519 public key (release publisher).
+  final Uint8List publicKey;
+  final Ed25519Verifier _ed;
 
   bool signatureValid(String canonicalPayload, String signatureHex) {
-    final expect = sign(canonicalPayload);
-    if (expect.length != signatureHex.length) return false;
-    var diff = 0;
-    for (var i = 0; i < expect.length; i++) {
-      diff |= expect.codeUnitAt(i) ^ signatureHex.codeUnitAt(i);
+    try {
+      return _ed.verifyUtf8(canonicalPayload, signatureHex);
+    } catch (_) {
+      return false;
     }
-    return diff == 0;
   }
 
   static String sha256OfBytes(List<int> bytes) =>
       sha256.convert(bytes).toString();
 
-  /// Verify signature + brand/platform + newer-than-installed + optional bytes.
+  /// Verify Ed25519 + brand/platform + newer-than-installed + optional bytes.
   UpdateArtifactManifest verify({
     required String canonicalPayload,
     required String signatureHex,

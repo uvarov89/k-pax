@@ -1,0 +1,9 @@
+# K-Pax DNS Shield — strict extras (opt-in). Appended to standard.
+branch.io
+appsflyer.com
+adjust.com
+amplitude.com
+mixpanel.com
+segment.io
+hotjar.com
+fullstory.com

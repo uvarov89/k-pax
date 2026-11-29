@@ -42,37 +42,57 @@ class ProSettings {
     this.dnsAutomatic = true,
     // Android default on; Windows forces false in tunnel_config / settings load.
     this.killSwitch = true,
+    /// Windows-only experimental WFP path — default OFF until live box confirm.
+    this.windowsExperimentalWfp = false,
     // Disabled by default: IPv4-only TUN + reject IPv6 (proven Win/Android path).
     this.ipv6Mode = Ipv6Mode.disabled,
     this.protocolFallback = true,
     this.reconnectPolicy = ReconnectPolicy.normal,
+    this.dnsShieldModeIndex = 0,
+    this.trustedNetworkIds = const [],
+    this.pauseVpnOnTrustedNetwork = false,
   });
 
   final TunnelProtocol protocol;
   final BypassMode bypassMode;
   final bool dnsAutomatic;
   final bool killSwitch;
+  final bool windowsExperimentalWfp;
   final Ipv6Mode ipv6Mode;
   final bool protocolFallback;
   final ReconnectPolicy reconnectPolicy;
+  /// Index into [DnsShieldMode] (0=off).
+  final int dnsShieldModeIndex;
+  final List<String> trustedNetworkIds;
+  final bool pauseVpnOnTrustedNetwork;
 
   ProSettings copyWith({
     TunnelProtocol? protocol,
     BypassMode? bypassMode,
     bool? dnsAutomatic,
     bool? killSwitch,
+    bool? windowsExperimentalWfp,
     Ipv6Mode? ipv6Mode,
     bool? protocolFallback,
     ReconnectPolicy? reconnectPolicy,
+    int? dnsShieldModeIndex,
+    List<String>? trustedNetworkIds,
+    bool? pauseVpnOnTrustedNetwork,
   }) {
     return ProSettings(
       protocol: protocol ?? this.protocol,
       bypassMode: bypassMode ?? this.bypassMode,
       dnsAutomatic: dnsAutomatic ?? this.dnsAutomatic,
       killSwitch: killSwitch ?? this.killSwitch,
+      windowsExperimentalWfp:
+          windowsExperimentalWfp ?? this.windowsExperimentalWfp,
       ipv6Mode: ipv6Mode ?? this.ipv6Mode,
       protocolFallback: protocolFallback ?? this.protocolFallback,
       reconnectPolicy: reconnectPolicy ?? this.reconnectPolicy,
+      dnsShieldModeIndex: dnsShieldModeIndex ?? this.dnsShieldModeIndex,
+      trustedNetworkIds: trustedNetworkIds ?? this.trustedNetworkIds,
+      pauseVpnOnTrustedNetwork:
+          pauseVpnOnTrustedNetwork ?? this.pauseVpnOnTrustedNetwork,
     );
   }
 }

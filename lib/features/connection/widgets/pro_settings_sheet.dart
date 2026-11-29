@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
+import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
+import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
 import 'package:pulse_vpn/features/settings/windows_split_screen.dart';
@@ -187,15 +189,49 @@ class ProSettingsSheet extends StatelessWidget {
                 _SettingsTile(
                   title: s.killSwitch,
                   subtitle: windows
-                      ? s.killSwitchWindowsUnavailable
+                      ? (settings.windowsExperimentalWfp
+                          ? KillSwitchCapabilities.limitationSummary
+                          : s.killSwitchWindowsUnavailable)
                       : s.killSwitchHint,
                   trailing: Switch(
-                    value: windows ? false : settings.killSwitch,
-                    // The previous netsh global BLOCK rule caused a machine-
-                    // wide outage and was removed. No fail-closed WFP
-                    // replacement exists yet: never claim it is enabled.
+                    value: windows
+                        ? (settings.windowsExperimentalWfp &&
+                            settings.killSwitch)
+                        : settings.killSwitch,
+                    // Windows: experimental WFP only (default OFF). On enable
+                    // failure the controller clears filters + flag.
                     onChanged: windows
-                        ? null
+                        ? (v) async {
+                            if (v) {
+                              final ok = await WindowsWfpKillSwitch().enable(
+                                vpnExecutablePath:
+                                    Platform.resolvedExecutable,
+                              );
+                              if (!ok) {
+                                await controller.updateProSettings(
+                                  settings.copyWith(
+                                    killSwitch: false,
+                                    windowsExperimentalWfp: false,
+                                  ),
+                                );
+                                return;
+                              }
+                              await controller.updateProSettings(
+                                settings.copyWith(
+                                  killSwitch: true,
+                                  windowsExperimentalWfp: true,
+                                ),
+                              );
+                            } else {
+                              await WindowsWfpKillSwitch().clear();
+                              await controller.updateProSettings(
+                                settings.copyWith(
+                                  killSwitch: false,
+                                  windowsExperimentalWfp: false,
+                                ),
+                              );
+                            }
+                          }
                         : (v) => controller.updateProSettings(
                               settings.copyWith(killSwitch: v),
                             ),

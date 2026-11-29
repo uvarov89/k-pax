@@ -3,13 +3,23 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Feature-flagged Windows WFP kill switch (roadmap B2).
+/// Feature-flagged Windows WFP kill switch (roadmap P0.6 / B2).
 ///
-/// **Default OFF.** Never leave a machine-wide BLOCK if enable fails —
-/// [enable] clears rules and returns false; callers must flip the settings
-/// flag back to false.
+/// **Default OFF** until acceptance. Brand-scoped persistent WFP filters +
+/// `HKLM\SOFTWARE\<Brand>\KillSwitch` Armed state survive UI/VPN-engine death
+/// (fail-closed). Optional brand watchdog (`KpaxWfpWatchdog` /
+/// `XPlmWfpWatchdog`) re-asserts filters while Armed=1.
 ///
-/// Physical leak matrix (crash/sleep/roam) remains owner status-7.
+/// Transport exceptions: only the VPN engine (`sing-box.exe`) and loopback.
+/// The Flutter UI process is intentionally **not** permitted — SoftProbe must
+/// use loopback mixed inbound → sing-box → proxy so clearnet cannot fake
+/// Connected. Filter install uses a WFP transaction (atomic).
+///
+/// Explicit [clear] / uninstall `--uninstall-cleanup` restores network for
+/// **this brand only** — simultaneous K-Pax + X-Plm installs do not share
+/// provider/sublayer GUIDs, registry paths, or service names.
+///
+/// Physical leak matrix (crash/sleep/roam/reboot) remains owner status-7.
 class WindowsWfpKillSwitch {
   WindowsWfpKillSwitch({MethodChannel? channel})
       : _channel = channel ?? const MethodChannel('kpax/wfp');
@@ -25,12 +35,18 @@ class WindowsWfpKillSwitch {
   static bool get isPlatformSupported =>
       debugForceSupported ?? (!kIsWeb && Platform.isWindows);
 
-  /// Install allowlist (VPN process + tunnel/loopback) then block other
-  /// outbound. On any failure: clear filters and return false.
+  static String get defaultTunnelExecutablePath {
+    final appExe = File(Platform.resolvedExecutable);
+    return '${appExe.parent.path}\\sing-box.exe';
+  }
+
+  /// Install allowlist (VPN process + loopback) then block other outbound.
+  /// On any failure: clear filters and return false.
   Future<bool> enable({required String vpnExecutablePath}) async {
     if (!isPlatformSupported) return false;
     final path = vpnExecutablePath.trim();
     if (path.isEmpty) return false;
+    if (!File(path).existsSync()) return false;
     try {
       final ok = await _channel.invokeMethod<bool>('enableKillSwitch', {
         'exePath': path,
@@ -60,5 +76,13 @@ class WindowsWfpKillSwitch {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Optional UI heartbeat for the watchdog (Armed sessions).
+  Future<void> touchHeartbeat() async {
+    if (!isPlatformSupported) return;
+    try {
+      await _channel.invokeMethod<void>('touchHeartbeat');
+    } catch (_) {}
   }
 }

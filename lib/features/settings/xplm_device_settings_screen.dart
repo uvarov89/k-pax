@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 
@@ -78,8 +79,9 @@ class XplmDeviceSettingsScreen extends StatelessWidget {
               child: XplmPreferenceSwitch(
                 key: const ValueKey('device-kill-switch'),
                 title: s.killSwitch,
-                // No safe WFP fail-closed kill switch on Windows yet.
-                subtitle: s.killSwitchWindowsUnavailable,
+                // Opt-in via Pro settings (windowsExperimentalWfp); default OFF.
+                // Persistent WFP + watchdog exist; physical leak matrix unsigned.
+                subtitle: KillSwitchCapabilities.limitationSummary,
                 value: false,
                 onChanged: null,
               ),

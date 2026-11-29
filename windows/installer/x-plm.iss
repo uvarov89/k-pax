@@ -68,6 +68,13 @@ Root: HKCR; Subkey: "xplm\shell\open\command"; ValueType: string; ValueData: """
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent shellexec
+Filename: "{sys}\sc.exe"; Parameters: "create XPlmWfpWatchdog binPath= ""{app}\wfp_watchdog.exe"" start= auto"; Flags: runhidden skipifdoesntexist; Check: FileExists(ExpandConstant('{app}\wfp_watchdog.exe'))
+Filename: "{sys}\sc.exe"; Parameters: "start XPlmWfpWatchdog"; Flags: runhidden skipifdoesntexist; Check: FileExists(ExpandConstant('{app}\wfp_watchdog.exe'))
+
+[UninstallRun]
+Filename: "{sys}\sc.exe"; Parameters: "stop XPlmWfpWatchdog"; Flags: runhidden; RunOnceId: "stop_wfp_wd"
+Filename: "{sys}\sc.exe"; Parameters: "delete XPlmWfpWatchdog"; Flags: runhidden; RunOnceId: "del_wfp_wd"
+Filename: "{app}\wfp_watchdog.exe"; Parameters: "--uninstall-cleanup"; Flags: runhidden skipifdoesntexist; RunOnceId: "wfp_cleanup"
 
 [Code]
 function VersionPart(const S: String; Index: Integer): Integer;

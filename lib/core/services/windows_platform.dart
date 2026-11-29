@@ -4,13 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:pulse_vpn/app/brand/app_brand.dart';
 
 /// Removes legacy Windows Firewall rules left by older K-Pax/X-Plm builds.
-/// This implementation does not provide a persistent fail-closed kill switch.
+/// Legacy firewall-rule helper. Prefer [WindowsWfpKillSwitch] for persistent
+/// fail-closed WFP (default OFF; experimental until leak matrix signed).
 class WindowsFirewall {
   /// Widget tests on Windows: netsh can block on UAC / policy.
   static bool disableForTests = false;
 
+  static bool get _runningUnderFlutterTest =>
+      Platform.resolvedExecutable.toLowerCase().contains('flutter_tester');
+
   static Future<void> clear() async {
-    if (kIsWeb || !Platform.isWindows || disableForTests) return;
+    if (kIsWeb || !Platform.isWindows || disableForTests || _runningUnderFlutterTest) {
+      return;
+    }
     // Drop both brand rule names so white-label leftovers do not stick around.
     for (final name in [
       'K-Pax-KillSwitch',

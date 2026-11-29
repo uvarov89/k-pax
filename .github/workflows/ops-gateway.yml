@@ -73,7 +73,9 @@ jobs:
             const rest = (m[2] || '').trim();
             // Replay protection fingerprint (command + args). Correlation binds issue + gateway run.
             const fingerprint = `${cmd}|${rest}`.slice(0, 180);
-            const correlation = `issue-${issue.number}|gw-${context.runId}|fp-${fingerprint}`;
+            // Include cmd so parallel route-audit target=fi vs target=de cannot
+            // be mistaken for each other when correlating issue comments → runs.
+            const correlation = `issue-${issue.number}|gw-${context.runId}|cmd-${cmd}|fp-${fingerprint}`;
 
             // Deduplicate identical command on same issue within recent comments.
             const { data: comments } = await github.rest.issues.listComments({
@@ -369,9 +371,11 @@ jobs:
                 marker + fingerprint + ' -->',
                 `<!-- kpax-ops-correlation:${correlation}|run-${runId} -->`,
                 `✅ Dispatched **${target.workflow}** as \`${login}\`.`,
+                `Inputs: \`${JSON.stringify(target.inputs || {})}\``,
                 `Run: ${runUrl}`,
                 `Logs (no ZIP required): ${runUrl}`,
                 `Correlation: \`${correlation}\` → run \`${runId}\``,
+                `Verify run logs show the same target/inputs before treating results as authoritative.`,
                 dangerous[cmd]
                   ? '_Production Environment approval may be required before the job runs._'
                   : '_Read-only — open the run page for live logs + SUMMARY in the log stream._',

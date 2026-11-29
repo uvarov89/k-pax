@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -92,22 +93,35 @@ bool isTrustedAndroidApkRedirectChain(
 enum AndroidUpdateStatus { newer, current, unavailable }
 
 class AndroidUpdateLookup {
-  const AndroidUpdateLookup({required this.status, this.release});
+  const AndroidUpdateLookup({
+    required this.status,
+    this.release,
+    this.failReason,
+  });
 
   final AndroidUpdateStatus status;
   final AndroidRelease? release;
+
+  /// Stable diagnostics code when [status] is unavailable (no secrets).
+  final String? failReason;
 }
 
 AndroidUpdateLookup interpretAndroidUpdate(String body, String currentVersion) {
   try {
     final decoded = jsonDecode(body);
     if (decoded is! Map) {
-      return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_parse',
+      );
     }
     final version = decoded['version']?.toString().trim() ?? '';
     final uri = Uri.tryParse(decoded['url']?.toString().trim() ?? '');
     if (version.isEmpty || uri == null || !isTrustedAndroidApkUrl(uri)) {
-      return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_untrusted_or_malformed',
+      );
     }
     if (compareNumericVersions(version, currentVersion) <= 0) {
       return const AndroidUpdateLookup(status: AndroidUpdateStatus.current);
@@ -117,7 +131,10 @@ AndroidUpdateLookup interpretAndroidUpdate(String body, String currentVersion) {
       release: AndroidRelease(version: version, url: uri),
     );
   } catch (_) {
-    return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+    return const AndroidUpdateLookup(
+      status: AndroidUpdateStatus.unavailable,
+      failReason: 'update_check_parse',
+    );
   }
 }
 
@@ -128,21 +145,47 @@ class AndroidUpdateCheck {
 
   Future<AndroidUpdateLookup> lookup(String currentVersion) async {
     if (kIsWeb || !Platform.isAndroid) {
-      return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_unsupported_platform',
+      );
     }
     final brand = AppBrand.current;
     final client = HttpClient();
     try {
-      final request = await client.getUrl(endpoint).timeout(const Duration(seconds: 8));
+      final request =
+          await client.getUrl(endpoint).timeout(const Duration(seconds: 8));
       request.headers.set(HttpHeaders.userAgentHeader, brand.appName);
-      final response = await request.close().timeout(const Duration(seconds: 12));
+      final response =
+          await request.close().timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) {
-        return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+        return AndroidUpdateLookup(
+          status: AndroidUpdateStatus.unavailable,
+          failReason: 'update_check_http_${response.statusCode}',
+        );
       }
       final body = await response.transform(utf8.decoder).join();
       return interpretAndroidUpdate(body, currentVersion);
+    } on SocketException {
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_network',
+      );
+    } on TimeoutException {
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_timeout',
+      );
+    } on HttpException {
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_http_error',
+      );
     } catch (_) {
-      return const AndroidUpdateLookup(status: AndroidUpdateStatus.unavailable);
+      return const AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check',
+      );
     } finally {
       client.close(force: true);
     }

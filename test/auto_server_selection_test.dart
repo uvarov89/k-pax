@@ -12,6 +12,7 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/server_location.dart';
 import 'package:pulse_vpn/core/models/subscription.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
+import 'package:pulse_vpn/core/services/egress_probe.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'package:pulse_vpn/features/locations/country_picker_screen.dart';
@@ -92,11 +93,17 @@ class _ScriptedVpnService implements VpnService, TunnelConnectivityVerifier {
   }
 
   @override
-  Future<void> verifyConnectivity() async {
+  Future<EgressProbeResult> verifyConnectivity() async {
     final host = _lastHost;
     if (host != null && probeFailHosts.contains(host)) {
       throw StateError('SoftProbe fail $host');
     }
+    // IP proof only — country is inferred by VpnController from the node under test.
+    return const EgressProbeResult(
+      ok: true,
+      ip: '198.51.100.20',
+      source: 'scripted-softprobe',
+    );
   }
 
   @override

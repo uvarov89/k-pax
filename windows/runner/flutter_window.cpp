@@ -167,9 +167,9 @@ bool FlutterWindow::OnCreate() {
         result->NotImplemented();
       });
 
-  // Experimental WFP kill switch (default OFF in Dart). Allowlist VPN process
-  // + loopback, then block other outbound. Dynamic session → filters die with
-  // the process (crash recovery). Enable failure clears all filters.
+  // Experimental WFP kill switch (default OFF in Dart). Persistent filters +
+  // Brand-scoped HKLM Armed registry + optional watchdog service = fail-closed on
+  // UI/engine crash. Only explicit disableKillSwitch / uninstall clears.
   wfp_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "kpax/wfp",
@@ -227,6 +227,11 @@ bool FlutterWindow::OnCreate() {
               flutter::EncodableValue(wfp_kill_switch_active_));
           return;
         }
+        if (call.method_name() == "touchHeartbeat") {
+          kpax_wfp::TouchHeartbeat();
+          result->Success();
+          return;
+        }
         result->NotImplemented();
       });
 
@@ -245,8 +250,8 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   RemoveTrayIcon();
-  kpax_wfp::Disable();
-  wfp_kill_switch_active_ = false;
+  // Fail-closed: do NOT clear persistent WFP filters on process exit/crash.
+  // Explicit disableKillSwitch or uninstall (--uninstall-cleanup) restores net.
   wfp_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {

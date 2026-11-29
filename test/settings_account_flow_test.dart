@@ -562,6 +562,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(c.proSettings.dnsAutomatic, isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
       await tester.pumpWidget(const SizedBox());
     },
   );

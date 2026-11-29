@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,7 +12,13 @@ import 'package:pulse_vpn/core/state/vpn_controller.dart';
 
 var _checking = false;
 
-Future<File?> _downloadSetup(Uri url) async {
+class _SetupDownloadResult {
+  const _SetupDownloadResult({this.file, this.failReason});
+  final File? file;
+  final String? failReason;
+}
+
+Future<_SetupDownloadResult> _downloadSetup(Uri url) async {
   final brand = AppBrand.current;
   final setupName =
       brand.isXplm ? 'X-Plm-Setup-update.exe' : 'K-Pax-Setup-update.exe';
@@ -25,24 +32,32 @@ Future<File?> _downloadSetup(Uri url) async {
     request.maxRedirects = 8;
     request.headers.set(HttpHeaders.userAgentHeader, brand.appName);
     final response = await request.close().timeout(const Duration(minutes: 5));
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) {
+      return _SetupDownloadResult(
+        failReason: 'update_download_http_${response.statusCode}',
+      );
+    }
     var finalUri = url;
     for (final hop in response.redirects) {
       finalUri = finalUri.resolveUri(hop.location);
     }
     if (!isTrustedWindowsSetupBinaryUrl(finalUri)) {
-      return null;
+      return const _SetupDownloadResult(failReason: 'update_download_untrusted');
     }
     final sink = file.openWrite();
     await response.pipe(sink);
     await sink.close();
     if (!await file.exists() || await file.length() < 1024 * 100) {
       if (await file.exists()) await file.delete();
-      return null;
+      return const _SetupDownloadResult(failReason: 'update_download_too_small');
     }
-    return file;
+    return _SetupDownloadResult(file: file);
+  } on SocketException {
+    return const _SetupDownloadResult(failReason: 'update_download_network');
+  } on TimeoutException {
+    return const _SetupDownloadResult(failReason: 'update_download_timeout');
   } catch (_) {
-    return null;
+    return const _SetupDownloadResult(failReason: 'update_download');
   } finally {
     client.close(force: true);
   }
@@ -81,7 +96,9 @@ Future<void> checkForWindowsUpdate(
     if (!context.mounted) return;
     switch (lookup.status) {
       case WindowsUpdateStatus.unavailable:
-        controller.diagnostics.logUpdateFail(errorCode: 'update_check');
+        controller.diagnostics.logUpdateFail(
+          errorCode: lookup.failReason ?? 'update_check',
+        );
         if (manual) {
           messenger?.showSnackBar(SnackBar(content: Text(s.updateCheckFailed)));
         }
@@ -114,14 +131,17 @@ Future<void> checkForWindowsUpdate(
         if (install == true) {
           if (!context.mounted) return;
           messenger?.showSnackBar(SnackBar(content: Text(s.updateDownloading)));
-          final file = await withUpdateNetworkRetry(
+          final download = await withUpdateNetworkRetry(
             context.read<VpnController>(),
             () => _downloadSetup(release.url),
-            failed: (f) => f == null,
+            failed: (r) => r.file == null,
           );
           if (!context.mounted) return;
+          final file = download.file;
           if (file == null) {
-            controller.diagnostics.logUpdateFail(errorCode: 'update_download');
+            controller.diagnostics.logUpdateFail(
+              errorCode: download.failReason ?? 'update_download',
+            );
             messenger?.showSnackBar(
               SnackBar(content: Text(s.updateApplyFailed)),
             );
@@ -129,7 +149,9 @@ Future<void> checkForWindowsUpdate(
           }
           final started = await _applySetup(file);
           if (!started) {
-            controller.diagnostics.logUpdateFail(errorCode: 'update_install');
+            controller.diagnostics.logUpdateFail(
+              errorCode: 'update_install_launch_failed',
+            );
             messenger?.showSnackBar(
               SnackBar(content: Text(s.updateApplyFailed)),
             );

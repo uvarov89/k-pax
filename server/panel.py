@@ -39,7 +39,6 @@ import device_security
 import kpax_templates
 import ops_metrics
 import payment_security
-import subscription_tiers
 import xplm_templates
 import app_login_security
 
@@ -86,10 +85,7 @@ DEVICE_TTL = 45
 
 
 def effective_device_limit_for_user(plan_id: str | None = None) -> int:
-    """Family/biz tiers only when KPAX_TIERS_ENABLED=1 (default: classic limit)."""
-    return subscription_tiers.effective_device_limit(
-        plan_id, fallback=DEVICE_LIMIT
-    )
+    return DEVICE_LIMIT
 CLIENT_EVENTS_MAX = 50
 CLIENT_EVENTS_BODY_MAX = 64 * 1024
 CLIENT_EVENTS_RATE = 120
@@ -105,6 +101,7 @@ CLIENT_EVENT_NAMES = frozenset(
         "connect_hang",
         "failover_try",
         "probe_fail",
+        "traffic_confirmed",
         "tunnel_drop",
         "disconnect",
         "update_fail",
@@ -125,6 +122,7 @@ CLIENT_EVENT_RU = {
     "tunnel_drop": "Туннель оборвался",
     "connect_hang": "Подключение зависло",
     "update_fail": "Обновление не удалось",
+    "traffic_confirmed": "Трафик через туннель подтверждён",
 }
 CLIENT_AUTOTEST_TIMEOUT = 3
 CLIENT_AUTOTEST_DEBOUNCE = 30

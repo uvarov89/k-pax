@@ -10,6 +10,7 @@ import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/server_location.dart';
 import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
+import 'package:pulse_vpn/core/services/egress_probe.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
@@ -128,7 +129,7 @@ class SingboxVpnService
   }
 
   @override
-  Future<void> verifyConnectivity() {
+  Future<EgressProbeResult> verifyConnectivity() {
     final secret = _clashSecret;
     if (secret == null || secret.isEmpty) {
       return verifyTunnelConnectivity();

@@ -26,23 +26,63 @@ void main() {
       rttMs: 50,
       clashOk: true,
     );
-    final bad = EgressProbeResult(
+    final slower = EgressProbeResult(
       ok: true,
       ip: '203.0.113.2',
-      countryCode: 'US',
+      countryCode: 'FI',
       rttMs: 400,
       clashOk: false,
     );
     expect(
       SmartConnectScorer.score(egress: good, expectedCountryCode: 'fi'),
       greaterThan(
-        SmartConnectScorer.score(egress: bad, expectedCountryCode: 'fi'),
+        SmartConnectScorer.score(egress: slower, expectedCountryCode: 'fi'),
       ),
     );
     expect(SmartConnectScorer.score(egress: null), lessThan(-500));
     expect(
-      SmartConnectScorer.bestIndex([bad, good], expectedCountryCodes: ['FI', 'FI']),
+      SmartConnectScorer.bestIndex(
+        [slower, good],
+        expectedCountryCodes: ['FI', 'FI'],
+      ),
       1,
+    );
+  });
+
+  test('SmartConnectScorer: country mismatch soft; empty IP / wrong IP hard', () {
+    final wrongCc = EgressProbeResult(
+      ok: true,
+      ip: '203.0.113.9',
+      countryCode: 'US',
+    );
+    final noIp = EgressProbeResult(
+      ok: true,
+      countryCode: 'FI',
+    );
+    final matched = EgressProbeResult(
+      ok: true,
+      ip: '203.0.113.9',
+      countryCode: 'FI',
+    );
+    // CF loc mismatch must not refuse Connected when IP proof exists.
+    final mismatch = SmartConnectScorer.score(
+      egress: wrongCc,
+      expectedCountryCode: 'fi',
+    );
+    expect(mismatch, greaterThan(-1000));
+    expect(mismatch, lessThan(
+      SmartConnectScorer.score(egress: matched, expectedCountryCode: 'fi'),
+    ));
+    expect(
+      SmartConnectScorer.score(egress: noIp, expectedCountryCode: 'fi'),
+      lessThanOrEqualTo(-1000),
+    );
+    expect(
+      SmartConnectScorer.score(
+        egress: wrongCc,
+        expectedExitIp: '198.51.100.1',
+      ),
+      lessThanOrEqualTo(-1000),
     );
   });
 }

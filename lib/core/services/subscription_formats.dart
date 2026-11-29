@@ -98,11 +98,24 @@ List<TunnelNode> _jsonNodes(Object? decoded) {
   return _unique(nodes);
 }
 
-const _singboxTypes = {'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic'};
+const _singboxTypes = {
+  'vless',
+  'vmess',
+  'trojan',
+  'shadowsocks',
+  'hysteria2',
+  'tuic',
+  'wireguard',
+  'amneziawg',
+  'awg',
+};
 
 TunnelNode? _singboxOutbound(Map<String, Object?> out) {
-  final type = _str(out['type']);
+  final type = _str(out['type']).toLowerCase();
   if (!_singboxTypes.contains(type)) return null;
+  if (type == 'wireguard' || type == 'amneziawg' || type == 'awg') {
+    return _singboxWireguardNode(out, type);
+  }
   final host = _str(out['server']);
   final port = _int(out['server_port']) ?? 443;
   final outbound = Map<String, Object?>.from(out)
@@ -116,6 +129,39 @@ TunnelNode? _singboxOutbound(Map<String, Object?> out) {
     'tuic' => TunnelKind.tuic,
     _ => _kindFor(_str(_map(out['transport'])['type']), ''),
   };
+  return _node(_str(out['tag']), kind, host, port, outbound);
+}
+
+TunnelNode? _singboxWireguardNode(Map<String, Object?> out, String type) {
+  final outbound = Map<String, Object?>.from(out)
+    ..remove('detour')
+    ..remove('domain_resolver')
+    ..remove('domain_strategy');
+  outbound['tag'] = 'proxy';
+  var host = _str(out['server']);
+  var port = _int(out['server_port']) ?? 51820;
+  if (host.isEmpty) {
+    final peers = _list(out['peers']);
+    if (peers.isNotEmpty) {
+      final peer = _map(peers.first);
+      host = _str(peer['server']).isNotEmpty ? _str(peer['server']) : _str(peer['address']);
+      port = _int(peer['server_port']) ?? _int(peer['port']) ?? port;
+      if (_str(out['peer_public_key']).isEmpty) {
+        outbound['peer_public_key'] = _str(peer['public_key']);
+      }
+    }
+  }
+  if (outbound['local_address'] == null && out['address'] != null) {
+    outbound['local_address'] = _list(out['address']);
+  }
+  outbound['type'] = type == 'awg' ? 'amneziawg' : type;
+  final awg = _map(out['awg']);
+  if (awg.isNotEmpty) _flattenAwgBlock(outbound, awg);
+  final kind = _wireguardKind(outbound, forceAmnezia: type == 'amneziawg' || type == 'awg');
+  if (kind == TunnelKind.amneziaWg && outbound['type'] == 'wireguard') {
+    outbound['type'] = 'amneziawg';
+  }
+  outbound['server_port'] = port;
   return _node(_str(out['tag']), kind, host, port, outbound);
 }
 
@@ -257,6 +303,29 @@ TunnelNode? _clashProxy(Map<String, Object?> p) {
         'tls': udpTls(),
       });
       return _node(s('name'), TunnelKind.tuic, host, port, outbound);
+    case 'wireguard':
+      final privateKey = s('private-key').isNotEmpty ? s('private-key') : s('private_key');
+      final peerKey = s('public-key').isNotEmpty ? s('public-key') : s('public_key');
+      final local = _localAddresses(p['ip'], s('ipv6'));
+      outbound.addAll({
+        'type': 'wireguard',
+        'private_key': privateKey,
+        'peer_public_key': peerKey,
+        'local_address': local,
+        if (_int(p['mtu']) != null) 'mtu': _int(p['mtu']),
+      });
+      final reserved = p['reserved'];
+      if (reserved is List && reserved.length == 3) {
+        outbound['reserved'] = [for (final item in reserved) _int(item) ?? 0];
+      }
+      final clashAwg = <String, String>{
+        for (final key in ['jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4', 'h1', 'h2', 'h3', 'h4'])
+          if (p[key] != null) key: _str(p[key]),
+      };
+      _applyAwgFields(outbound, clashAwg);
+      final kind = _wireguardKind(outbound);
+      if (kind == TunnelKind.amneziaWg) outbound['type'] = 'amneziawg';
+      return _node(s('name'), kind, host, port, outbound);
     case 'ss':
       outbound.addAll({'type': 'shadowsocks', 'method': s('cipher'), 'password': s('password')});
       final plugin = s('plugin');

@@ -13,6 +13,10 @@ import 'package:pulse_vpn/core/services/dns_shield_engine.dart';
 
 const kClashPort = 9090;
 
+/// Loopback-only mixed inbound for SoftProbe under Windows WFP kill switch.
+/// SoftProbe must dial this proxy (not clearnet) so egress proof is tunnel-bound.
+const kSoftProbeProxyPort = 2080;
+
 /// Restored from the last known-good client shape (~1.0.50).
 /// Breakage started at 1.0.51 ("stronger full-tunnel": dual-stack TUN, DoH,
 /// Android system stack, QUIC reject, then a long Hiddify-parity hotfix chain).
@@ -145,6 +149,14 @@ String buildTunnelConfig(
         'strict_route': strictRoute,
         'stack': 'mixed',
       },
+      // Loopback SoftProbe path (WFP allows loopback; UI clearnet stays blocked).
+      if (enableStats && clashSecret != null && clashSecret.isNotEmpty)
+        {
+          'type': 'mixed',
+          'tag': 'softprobe-mixed',
+          'listen': '127.0.0.1',
+          'listen_port': kSoftProbeProxyPort,
+        },
     ],
     'outbounds': [
       outbound,

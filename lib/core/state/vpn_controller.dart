@@ -21,7 +21,6 @@ import 'package:pulse_vpn/core/services/subscription_link.dart';
 import 'package:pulse_vpn/core/services/tunnel_config.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
 import 'package:pulse_vpn/core/services/egress_probe.dart';
-import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 import 'package:pulse_vpn/core/services/windows_platform.dart';
 import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 
@@ -358,6 +357,15 @@ class VpnController extends ChangeNotifier {
     _listenVpnStatus();
     if (!kIsWeb && Platform.isWindows) {
       await WindowsFirewall.clear();
+      final wfpActive = await WindowsWfpKillSwitch().isActive();
+      if (wfpActive &&
+          (!proSettings.windowsExperimentalWfp || !proSettings.killSwitch)) {
+        proSettings = proSettings.copyWith(
+          killSwitch: true,
+          windowsExperimentalWfp: true,
+        );
+        await _repository.saveProSettings(proSettings);
+      }
       if (appSettings.launchAtLogin) {
         await WindowsStartup.setEnabled(true);
       }
@@ -625,19 +633,20 @@ class VpnController extends ChangeNotifier {
         await _service.disconnect().timeout(const Duration(seconds: 2));
       } catch (_) {}
     } finally {
-      if (_disposed) return;
-      _sessionTimer?.cancel();
-      _sessionTimer = null;
-      _connectedAt = null;
-      _hangWatchNode = null;
-      sessionDuration = Duration.zero;
-      uploadBytesPerSec = 0;
-      downloadBytesPerSec = 0;
-      connectedNode = null;
-      connectionState = VpnConnectionState.error;
-      errorMessage = strings.connectFailed;
-      _cancelConnectHangWatchdog();
-      notifyListeners();
+      if (!_disposed) {
+        _sessionTimer?.cancel();
+        _sessionTimer = null;
+        _connectedAt = null;
+        _hangWatchNode = null;
+        sessionDuration = Duration.zero;
+        uploadBytesPerSec = 0;
+        downloadBytesPerSec = 0;
+        connectedNode = null;
+        connectionState = VpnConnectionState.error;
+        errorMessage = strings.connectFailed;
+        _cancelConnectHangWatchdog();
+        notifyListeners();
+      }
     }
   }
 
@@ -1622,8 +1631,9 @@ class VpnController extends ChangeNotifier {
       );
     }
     final verifier = _service as TunnelConnectivityVerifier;
+    EgressProbeResult? egress;
     try {
-      await verifier.verifyConnectivity();
+      egress = await verifier.verifyConnectivity();
     } catch (error) {
       _lastStartWasProbeFail = true;
       lastEgress = null;
@@ -1633,21 +1643,33 @@ class VpnController extends ChangeNotifier {
       } catch (_) {}
       rethrow;
     }
-    // Capture structured SoftProbe egress for Auto subtitle / scoring (B1).
-    lastEgress = lastSoftProbeEgress;
-    if (lastEgress != null) {
-      final score = SmartConnectScorer.score(
-        egress: lastEgress,
-        expectedCountryCode: node.countryId,
+    // Keep only the current connection attempt's egress proof.
+    lastEgress = egress;
+    final score = SmartConnectScorer.score(
+      egress: lastEgress,
+      expectedCountryCode: node.countryId,
+    );
+    // Fail closed: no Connected without IP-bound SoftProbe (country alone ≠ proof).
+    if (score <= -1000 ||
+        lastEgress == null ||
+        !lastEgress!.ok ||
+        (lastEgress!.ip ?? '').trim().isEmpty) {
+      _lastStartWasProbeFail = true;
+      lastEgress = null;
+      final error = StateError(
+        'SoftProbe egress inconclusive — refusing Connected',
       );
-      if (score <= -1000) {
-        _lastStartWasProbeFail = true;
-        try {
-          await _service.disconnect();
-        } catch (_) {}
-        throw StateError('SoftProbe egress inconclusive — refusing Connected');
-      }
+      _diagnostics.logProbeFail(node, error, attempt: _diagAttempt);
+      try {
+        await _service.disconnect();
+      } catch (_) {}
+      throw error;
     }
+    _diagnostics.logTrafficConfirmed(
+      node,
+      attempt: _diagAttempt,
+      source: lastEgress!.source,
+    );
     connectedNode = node;
   }
 
@@ -1690,9 +1712,8 @@ class VpnController extends ChangeNotifier {
       TunnelProtocol.grpc => TunnelKind.grpc,
       TunnelProtocol.tuic => TunnelKind.tuic,
       TunnelProtocol.message => TunnelKind.message,
-      // Non-default WG/AmneziaWG: no TunnelKind yet — fall through to auto chain
-      // so Happ/Hiddify Reality export paths stay intact.
-      TunnelProtocol.wireguard || TunnelProtocol.amneziaWg => null,
+      TunnelProtocol.wireguard => TunnelKind.wireguard,
+      TunnelProtocol.amneziaWg => TunnelKind.amneziaWg,
     };
     if (forced == null) return chain;
     if (!proSettings.protocolFallback) return [forced];
@@ -2360,6 +2381,8 @@ class VpnController extends ChangeNotifier {
     TunnelKind.message => 4,
     TunnelKind.tls => 5,
     TunnelKind.shadowsocks => 6,
+    TunnelKind.wireguard => 7,
+    TunnelKind.amneziaWg => 8,
   };
 
   static bool _looksLikeEmail(String raw) {

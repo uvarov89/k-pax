@@ -3,19 +3,25 @@
 
 #include <string>
 
-// Feature-flagged Windows Filtering Platform kill switch.
-// Default OFF from Dart. On any enable failure all filters are removed so the
-// machine is never left with a stuck BLOCKALL.
+// Feature-flagged Windows Filtering Platform kill switch (default OFF in Dart).
+//
+// Fail-closed design:
+// - Filters are **persistent** (survive app / VPN-engine process death).
+// - Armed state is stored under HKLM so a watchdog service can re-assert.
+// - Explicit Disable() / uninstall clear path restores network.
+// - Enable failure never leaves a partial BLOCK without allowlist.
 namespace kpax_wfp {
 
-// Install allowlist (VPN exe + loopback + DHCP/DNS local) then block other
-// outbound ALE connect. Returns false and clears on failure.
 bool Enable(const std::wstring& vpn_exe_path);
-
-// Remove all filters/sublayer created by this module.
 void Disable();
-
 bool IsActive();
+bool FilterSetHealthy();
+
+// Uninstall / recovery: clear filters + disarm registry (idempotent).
+void UninstallCleanup();
+
+// Heartbeat so the watchdog knows the UI is alive (optional).
+void TouchHeartbeat();
 
 }  // namespace kpax_wfp
 

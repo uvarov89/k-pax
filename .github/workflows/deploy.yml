@@ -13,7 +13,7 @@ on:
         description: 'Comma basenames under server/ (include panel companions)'
         required: false
         # panel.py imports these modules; deploying panel alone causes ModuleNotFoundError/502.
-        default: 'panel.py,kpax_templates.py,xplm_templates.py,captcha_security.py,device_security.py,payment_security.py,app_login_security.py,ops_metrics.py,subscription_tiers.py'
+        default: 'panel.py,kpax_templates.py,xplm_templates.py,captcha_security.py,device_security.py,payment_security.py,app_login_security.py,ops_metrics.py'
         type: string
       restart:
         description: 'Restart k-pax after deploy'

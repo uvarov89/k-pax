@@ -41,8 +41,8 @@ void main() {
       'url': url,
       'brand': brand,
       'platform': platform,
-      if (jti != null) 'jti': jti,
-      if (issuedAt != null) 'issued_at': issuedAt,
+      if (jti case final value?) 'jti': value,
+      if (issuedAt case final value?) 'issued_at': value,
     });
   }
 

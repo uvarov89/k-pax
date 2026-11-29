@@ -33,6 +33,12 @@ class PaymentSecurityTests(unittest.TestCase):
         self.assertTrue(pay.claim_update_means_duplicate(0))
         self.assertTrue(pay.claim_update_means_duplicate(2))
 
+    def test_double_grant_blocked(self):
+        self.assertEqual(pay.grant_invoice_outcome("CONFIRMED", 1), "duplicate")
+        self.assertEqual(pay.grant_invoice_outcome("PENDING", 0), "duplicate")
+        self.assertIsNone(pay.grant_invoice_outcome("PENDING", 1))
+        self.assertEqual(pay.grant_invoice_outcome(None, 1), "missing")
+
 
 if __name__ == "__main__":
     unittest.main()

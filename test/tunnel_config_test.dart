@@ -133,16 +133,28 @@ void main() {
       )['experimental'],
       isNull,
     );
-    final stats = jsonDecode(
+    final full = jsonDecode(
       buildTunnelConfig(
         node,
         const ProSettings(),
         enableStats: true,
         clashSecret: 'session-secret',
       ),
-    )['experimental'] as Map;
+    ) as Map;
+    final stats = full['experimental'] as Map;
     expect((stats['clash_api'] as Map)['external_controller'], '127.0.0.1:9090');
     expect((stats['clash_api'] as Map)['secret'], 'session-secret');
+    final inbounds = (full['inbounds'] as List).cast<Map>();
+    expect(
+      inbounds.any(
+        (i) =>
+            i['type'] == 'mixed' &&
+            i['listen'] == '127.0.0.1' &&
+            i['listen_port'] == 2080,
+      ),
+      isTrue,
+      reason: 'SoftProbe must have loopback mixed inbound under WFP',
+    );
   });
 
   test('selected windows programs can bypass the tunnel', () {

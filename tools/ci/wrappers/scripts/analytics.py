@@ -112,7 +112,10 @@ try:
     for label, events in (
         ("connect_attempt_events", ("connect_start", "connect_attempt", "vpn_connect")),
         ("tunnel_ok_events", ("connect_ok", "tunnel_up", "vpn_connected")),
-        ("traffic_confirmed_events", ("softprobe_ok", "traffic_ok", "egress_ok")),
+        (
+            "traffic_confirmed_events",
+            ("traffic_confirmed", "softprobe_ok", "traffic_ok", "egress_ok"),
+        ),
     ):
         q = ",".join("?" for _ in events)
         n = conn.execute(
@@ -152,6 +155,55 @@ try:
         (since,),
     ):
         print(" ", row[0], row[1])
+
+    # Root-cause breakdown for update_fail.
+    # Historical clients only stored coarse error_code (update_check|download|install);
+    # Android install paths also wrote the installer outcome into `error` (e.g. need_permission).
+    print("update_fail_by_error_code")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(error_code,'?'), COUNT(*) FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+        """,
+        (since,),
+    ):
+        print(" ", row[0], row[1])
+    print("update_fail_by_code_and_error")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(error_code,'?'),
+               CASE
+                 WHEN error IS NULL OR TRIM(error)='' THEN '(empty)'
+                 WHEN length(error)>48 THEN substr(error,1,48)||'…'
+                 ELSE error
+               END,
+               COUNT(*)
+        FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40
+        """,
+        (since,),
+    ):
+        print(" ", row[0], row[1], row[2])
+    print("update_fail_by_platform_brand_version")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(platform,'?'), COALESCE(brand,'?'),
+               COALESCE(app_version,'?'), COALESCE(error_code,'?'),
+               CASE
+                 WHEN error IS NULL OR TRIM(error)='' THEN '(empty)'
+                 WHEN length(error)>32 THEN substr(error,1,32)||'…'
+                 ELSE error
+               END,
+               COUNT(*)
+        FROM client_events
+        WHERE event='update_fail' AND created_at>?
+        GROUP BY 1,2,3,4,5 ORDER BY 6 DESC LIMIT 40
+        """,
+        (since,),
+    ):
+        print(" ", row)
 except sqlite3.Error as e:
     print("events err", type(e).__name__)
 
@@ -173,3 +225,5 @@ except sqlite3.Error:
 
 print("STATUS=OK")
 print("DONE")
+
+# ci-sync 2026-11-29T20:11:12.1715773+03:00

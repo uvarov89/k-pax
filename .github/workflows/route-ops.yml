@@ -23,7 +23,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: kpax-config-ops
+  # Parallel read audits (de/fi/pl) must not cancel each other.
+  # Mutating apply stays globally serialized.
+  group: ${{ inputs.action == 'apply' && 'kpax-route-ops-mutate' || format('kpax-route-ops-{0}-{1}', inputs.action, inputs.target) }}
   cancel-in-progress: false
 jobs:
   read:
@@ -46,7 +48,14 @@ jobs:
           set -euo pipefail
           case "$ACTION" in audit|plan) ;; *) exit 2;; esac
           case "$TARGET" in de|fi|pl) ;; *) exit 2;; esac
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci route-ops $ACTION $TARGET"
+          echo "DISPATCHED_ACTION=$ACTION DISPATCHED_TARGET=$TARGET RUN_ID=${GITHUB_RUN_ID}"
+          out=$(mktemp)
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci route-ops $ACTION $TARGET" | tee "$out"
+          # Fail closed if remote output does not mention the requested target.
+          grep -Eq "REQUESTED_TARGET=$TARGET|ROUTE_OPS action=$ACTION target=$TARGET|AUTH [a-z0-9]+-$TARGET " "$out"
+          grep -Eq "PROBE (direct|ru|ru2)-$TARGET " "$out"
+          # Never treat cancelled/empty output as success.
+          grep -q 'STATUS=OK' "$out"
   repair:
     if: inputs.action == 'apply'
     runs-on: ubuntu-latest

@@ -215,10 +215,11 @@ class ProSettingsSheet extends StatelessWidget {
                             ? (v) async {
                                 if (v) {
                                   final ok = await WindowsWfpKillSwitch()
-                                      .enable(
-                                        vpnExecutablePath:
-                                            Platform.resolvedExecutable,
-                                      );
+                                        .enable(
+                                          vpnExecutablePath:
+                                              WindowsWfpKillSwitch
+                                                  .defaultTunnelExecutablePath,
+                                        );
                                   if (!ok) {
                                     await controller.updateProSettings(
                                       settings.copyWith(

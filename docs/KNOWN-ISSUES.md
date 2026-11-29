@@ -2,8 +2,8 @@
 
 | ID | Severity | Status | Notes |
 |----|----------|--------|-------|
-| PL SoftProbe via `front-pl:2445` + direct PL | High | Open — DNS root cause identified | **direct-pl:** sing-box `dns-local` → `127.0.0.1` but PL has **no listener on 127.0.0.1:53** (only systemd-resolved `127.0.0.53/54`; DE/FI have unbound on `127.0.0.1:53`). Fix path for ChatGPT: `config-patch` `dns.server.dns-local.address=1.1.1.1` (or `127.0.0.53`) after owner CONFIRM — see OPS-COMMANDS. **front-pl** still also shows Reality verification failed (separate). **Do not change PL without operator confirm.** |
-| RU2 front Reality vs panel front PBK | High | Open | Same `sk_sha12` as RU but SoftProbe from panel keys fails on RU2 only — investigate camouflage/UUID/sync; consider DNS single-A or health-gated media. |
+| PL SoftProbe via fronts + direct | High | **Fixed 2026-11-29** | DNS: `dns-local`→`1.1.1.1` (no `:53` on PL). Front UUID: shared service identity missing on PL `:443` — restored from DE via `route-ops apply`. SoftProbe direct/RU/RU2 → PL OK. |
+| RU2 front Reality | High | **Fixed 2026-11-29** | Same Reality keys as RU; Caddy `/etc/caddy/Caddyfile` forced `protocols tls1.2 tls1.2` on `:443`/`:8446` → Reality dest could not TLS1.3. Set `tls1.2 tls1.3`, reload. SoftProbe RU2→DE/FI/PL OK. |
 | Issues gateway #8–#11 no feedback | High | Fixed in code | Cause: `ops-gateway.yml` redeclared `const core` inside `github-script` → SyntaxError. Rewrite avoids redeclare; adds run URL + dedupe. **Needs fresh Issue verification after push.** |
 | E2E used last-active customer UUID | High | Fixed in code | Now dedicated `CI-E2E` + `ensure-e2e-env`. |
 | E2E borrowed front PBK/SID for exits | High | Fixed in code | Missing keys → `SKIP_NO_KEYS`. |

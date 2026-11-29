@@ -16,6 +16,12 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(source,"de"); self.assertEqual(len(digest),64)
     def test_customer_refused(self):
         with self.assertRaises(ValueError): recovery_plan(fixtures(),"pl",{UID})
+    def test_kp_named_non_customer_allowed(self):
+        s=fixtures()
+        for k in ("de","fi"):
+            s[k]["inbounds"][0]["users"][0]["customer_name"]=True
+        source,digest=recovery_plan(s,"pl",set())
+        self.assertEqual(source,"de"); self.assertEqual(len(digest),64)
     def test_disagreement_refused(self):
         s=fixtures();s["ru2"]["outbounds"][2]["uuid_hash"]="c"*64
         with self.assertRaises(ValueError): recovery_plan(s,"pl",set())

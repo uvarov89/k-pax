@@ -16,12 +16,16 @@
 | `/kpax analytics` | `analytics.yml` | Anonymized counts |
 | `/kpax e2e` | `vpn-e2e.yml` | SoftProbe + inline fail logs |
 | `/kpax config-get kind=singbox targets=pl` | `config-ops.yml` | Sanitized dump **includes dns.servers** |
+| `/kpax route-audit target=pl` | `route-ops.yml` | SoftProbe direct+RU+RU2; UUID membership vs exit (also `de`/`fi`) |
+| `/kpax route-plan target=pl` | `route-ops.yml` | Read-only recovery plan + `PLAN_DIGEST` (no write) |
 
 ### Dangerous (CONFIRM + production approval)
 
 | Command | Confirm | Workflow |
 |---------|---------|----------|
 | `/kpax config …` | `CONFIRM: CONFIGOPS` | patch / apply / rollback / deadman-drill |
+| `/kpax route-repair target=pl digest=<64hex>` | `CONFIRM: ROUTEREPAIR` | Digest-bound restore of missing shared front UUID on exit |
+| `/kpax wrappers-update` | `CONFIRM: WRAPPERS` | Install verified `tools/ci/wrappers` tarball (optional `ref=` / `digest=` / `push_nodes=false`) |
 | `/kpax backup` / `restore-drill` / `deploy` / `rollback` / `e2e-maintain` / `dns` / `provider` / `node-ops` | matching `CONFIRM:` | see prior rows |
 
 ## PL DNS failure — ChatGPT fix playbook (owner confirm required)
@@ -97,9 +101,19 @@ Allowed DNS addresses: `1.1.1.1`, `1.0.0.1`, `8.8.8.8`, `8.8.4.4`, `9.9.9.9`, `1
 | Subcommand | Effect |
 |------------|--------|
 | `diagnose` / `dns-check` / `logs` / `diag` / `health` / `e2e` | Read-oriented |
+| `route-ops audit\|plan\|apply` | Route identity SoftProbe + digest-bound repair |
 | `config-get` / `config-patch` / `config-diff` / `config-apply` / `config-rollback` | Allowlisted config |
 | `deadman-*` | Local emergency rollback timer |
+| `wrappers-install --digest <sha256> [--push-nodes]` | Self-update from staged `/tmp/kpax-ci-stage/wrappers.tgz` (sudoers not widened) |
 | `sync-users` | Fails if **any** node fails |
+
+## Wrappers self-update (ChatGPT)
+
+1. Merge reviewed wrappers to `main` (or note `ref=`).
+2. Issue: `/kpax wrappers-update` + `CONFIRM: WRAPPERS` (optional `ref=<sha>` `digest=<sha256>` `push_nodes=true`).
+3. Owner approves Environment **production**.
+4. Actions builds LF tarball of `tools/ci/wrappers` → SCP → `kpax-ci wrappers-install --digest …` (+ fleet push). Pre-install backup: `/var/backups/k-pax-ci/wrappers-pre-*.tgz`.
+5. First bootstrap on a host that lacks `wrappers-install` still needs one root install (`bootstrap_wrappers_on_panel.sh`); after that, ChatGPT updates via Actions only.
 
 ## Phone approval
 

@@ -68,8 +68,9 @@ for id in "${items[@]}"; do
           echo "FAIL candidate looks secret-bearing"; FAIL=1; continue
         fi
       fi
-      "${SSH[@]}" "gha@${host}" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage'
+      "${SSH[@]}" "gha@${host}" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage && test "$(stat -c %U /tmp/kpax-ci-stage)" = "$(id -un)" && test "$(stat -c %a /tmp/kpax-ci-stage)" = 700'
       "${SCP[@]}" "$cand_repo" "gha@${host}:/tmp/kpax-ci-stage/${KIND}"
+      "${SSH[@]}" "gha@${host}" "chmod 600 /tmp/kpax-ci-stage/${KIND}"
       if [[ "$ACTION" == "diff" ]]; then
         if ! "${SSH[@]}" "gha@${host}" "sudo $CI config-diff $KIND" > "out/${id}-diff.txt" 2>&1; then
           FAIL=1

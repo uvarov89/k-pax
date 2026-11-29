@@ -90,7 +90,7 @@ jobs:
           SCP=(scp -o BatchMode=yes -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
           CI=/usr/local/lib/kpax-ci/kpax-ci
           stamp=$(date -u +%Y%m%dT%H%MZ)
-          "${SSH[@]}" "gha@${PANEL}" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage'
+          "${SSH[@]}" "gha@${PANEL}" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage && test "$(stat -c %U /tmp/kpax-ci-stage)" = "$(id -un)" && test "$(stat -c %a /tmp/kpax-ci-stage)" = 700'
           for f in stage/*; do
             base=$(basename "$f")
             "${SCP[@]}" "$f" "gha@${PANEL}:/tmp/kpax-ci-stage/$base"

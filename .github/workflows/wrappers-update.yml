@@ -72,6 +72,8 @@ jobs:
               *) echo "::error::refuse unexpected wrappers entry $ent"; exit 1 ;;
             esac
           done < <(ls -A tools/ci/wrappers)
+          # Offline digest+layout contract (same checks as on-panel install)
+          bash tools/ci/wrappers_pack_validate.sh /tmp/kpax-wrap-out/wrappers.tgz "$DIGEST"
 
       - name: Setup SSH
         env:
@@ -88,7 +90,7 @@ jobs:
           set -euo pipefail
           SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
           SCP=(scp -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
-          "${SSH[@]}" "gha@$PANEL" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage'
+          "${SSH[@]}" "gha@$PANEL" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage && test "$(stat -c %U /tmp/kpax-ci-stage)" = "$(id -un)" && test "$(stat -c %a /tmp/kpax-ci-stage)" = 700'
           "${SCP[@]}" /tmp/kpax-wrap-out/wrappers.tgz "gha@$PANEL:/tmp/kpax-ci-stage/wrappers.tgz"
           EXTRA=()
           if [[ "$PUSH" == "true" ]]; then EXTRA+=(--push-nodes); fi

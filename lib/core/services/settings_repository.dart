@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +8,7 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/models/subscription.dart';
+import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 
 class SettingsRepository {
   /// Widget tests on Windows: Keystore/DPAPI plugin calls can hang the isolate.
@@ -178,8 +177,8 @@ class SettingsRepository {
         BypassMode.auto,
       ),
       dnsAutomatic: p.getBool(_kDns) ?? true,
-      // Windows has no safe fail-closed kill switch yet; never hydrate true.
-      killSwitch: (!kIsWeb && Platform.isWindows)
+      // Never hydrate true when the platform cannot fail-closed (P0.6).
+      killSwitch: KillSwitchCapabilities.forceDisabled
           ? false
           : (p.getBool(_kKillSwitch) ?? true),
       ipv6Mode: _enumAt(Ipv6Mode.values, p.getInt(_kIpv6), Ipv6Mode.disabled),

@@ -12,6 +12,7 @@ import 'package:pulse_vpn/core/models/server_location.dart';
 import 'package:pulse_vpn/core/models/subscription.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
 import 'package:pulse_vpn/core/services/client_diagnostics.dart';
+import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 import 'package:pulse_vpn/core/services/settings_repository.dart';
 import 'package:pulse_vpn/core/services/singbox_vpn_service.dart';
 import 'package:pulse_vpn/core/services/subscription_client.dart';
@@ -1380,8 +1381,8 @@ class VpnController extends ChangeNotifier {
 
   Future<void> updateProSettings(ProSettings settings) async {
     final previous = proSettings;
-    // Windows kill switch is unavailable; never persist or apply it.
-    final normalized = (!kIsWeb && Platform.isWindows)
+    // Unsupported platforms must never persist or apply kill switch (P0.6).
+    final normalized = KillSwitchCapabilities.forceDisabled
         ? settings.copyWith(killSwitch: false)
         : settings;
     final lifted = proSettings.killSwitch && !normalized.killSwitch;

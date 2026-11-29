@@ -45,10 +45,17 @@ run_case() {
   python3 - "$work/$label.json" "$expect" "$label" <<'PY'
 import json,sys
 path, expect, label = sys.argv[1], sys.argv[2], sys.argv[3]
-data=json.load(open(path,encoding="utf-8"))
+try:
+    data=json.load(open(path,encoding="utf-8"))
+except Exception as exc:
+    # Do not print raw parser/scanner payloads.
+    raise SystemExit(f"{label}: bad JSON ({type(exc).__name__})") from None
+errs=data.get("errors") or []
 n=len(data.get("results") or [])
-# Refuse to print paths or code.
-print(f"{label}: findings={n} expect={expect}")
+# Refuse to print paths or code. Surface scanner errors distinctly.
+print(f"{label}: findings={n} errors={len(errs)} expect={expect}")
+if errs and n==0 and expect=="findings":
+    raise SystemExit(f"{label}: scanner error (no findings)")
 if expect=="findings" and n<1:
     raise SystemExit(f"{label}: expected findings")
 if expect=="clean" and n!=0:

@@ -2470,7 +2470,7 @@ def app_login_confirm_markup(token: str) -> dict:
 
 
 def app_confirm_url(token: str) -> str:
-    return SITE + "/app/confirm?t=" + token
+    return "https://%s/app/confirm?t=%s" % (brand()["host"], token)
 
 
 def finish_app_login(token: str) -> tuple[sqlite3.Row | None, str]:

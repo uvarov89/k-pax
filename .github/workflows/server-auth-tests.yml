@@ -14,3 +14,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m py_compile server/panel.py server/app_login_security.py
       - run: python3 -m unittest discover -s server -p 'test_app_login_security.py' -v
+
+      - run: python3 -m unittest discover -s server -p "test_app_login_http.py" -v

@@ -58,17 +58,20 @@ jobs:
           grep -q '^keyPassword=.' android/key.properties
           echo "Release signing materials ready (keystore bytes=$(wc -c < android/app/upload-keystore.jks), alias present, passwords present)."
 
-      - name: Build signed K-Pax and X-Plm Android APKs
+      - name: Build signed K-Pax and X-Plm Android APKs (1.0.85 track)
         shell: bash
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --flavor kpaxDirect --dart-define=BRAND=kpax
-          flutter build apk --release --flavor xplmDirect --dart-define=BRAND=xplm
+          # Orbit pubspec is 2.0.2+ for Windows; Android sideload track stays 1.0.85 (#92).
+          flutter build apk --release --flavor kpaxDirect --dart-define=BRAND=kpax \
+            --build-name=1.0.85 --build-number=110
+          flutter build apk --release --flavor xplmDirect --dart-define=BRAND=xplm \
+            --build-name=1.0.85 --build-number=110
           echo "== Built APKs =="
           ls -la build/app/outputs/flutter-apk/
 
-      - name: Verify public cert SHA-256 matches published 1.0.73
+      - name: Verify public cert SHA-256 matches published 1.0.84
         id: verify
         shell: bash
         env:

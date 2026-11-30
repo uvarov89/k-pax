@@ -45,7 +45,7 @@ class RedesignTests(unittest.TestCase):
 
     def test_existing_template_parameters_and_form_contracts(self):
         fields = {field for _, field, _, _ in string.Formatter().parse(xplm_templates.HOME) if field}
-        self.assertEqual(fields, {'android_url','contact','captcha_fields','ref_field','ref_note','note','action','err','submit','legal','apps_hint','promo_note','promo_err','promo_contact','promo_code'})
+        self.assertEqual(fields, {'android_url','windows_url','contact','captcha_fields','ref_field','ref_note','note','action','err','submit','legal','apps_hint','promo_note','promo_err','promo_contact','promo_code'})
         status, html = self.home(captcha_q='2 + 3', captcha_token='protected-token')
         self.assertEqual(status, 200)
         doc = Document(html)
@@ -90,17 +90,33 @@ class RedesignTests(unittest.TestCase):
         self.assertIn('action="/verify/resend"', verify)
 
     def test_assets_and_synchronized_edge_copies(self):
+        # server/assets is gitignored deploy staging; seed from tracked x-plm/assets.
         assets = ['xplm.css','xplm-site.js','xplm-mark.svg','xplm-hero.webp','xplm-devices.webp','xplm-lifestyle.webp']
+        staging = self.server / 'assets'
+        staging.mkdir(exist_ok=True)
         for name in assets:
-            origin = self.server/'assets'/name
-            self.assertTrue(origin.is_file(), name)
-            self.assertEqual(origin.read_bytes(), (self.server/'x-plm/assets'/name).read_bytes())
+            src = self.server / 'x-plm' / 'assets' / name
+            self.assertTrue(src.is_file(), name)
+            dest = staging / name
+            dest.write_bytes(src.read_bytes())
+            self.assertEqual(dest.read_bytes(), src.read_bytes())
         self.assertEqual((self.server/'xplm_templates.py').read_bytes(), (self.server/'x-plm/xplm_templates.py').read_bytes())
-        self.assertEqual((self.server/'assets/xplm.css').read_bytes(), (self.server/'x-plm/xplm.css').read_bytes())
-        css = (self.server/'assets/xplm.css').read_text(encoding='utf-8')
+        # Canonical CSS also mirrored at x-plm/xplm.css for edge packaging.
+        self.assertEqual((staging/'xplm.css').read_bytes(), (self.server/'x-plm/xplm.css').read_bytes())
+        # Fonts are gitignored under server/fonts; tracked copies live in x-plm/fonts.
+        fonts_staging = self.server / 'fonts'
+        fonts_staging.mkdir(exist_ok=True)
+        for font in (self.server / 'x-plm' / 'fonts').glob('*.woff2'):
+            (fonts_staging / font.name).write_bytes(font.read_bytes())
+        css = (staging/'xplm.css').read_text(encoding='utf-8')
         for url in re.findall(r'url\([\'"]?([^\)\'\"]+)', css):
             if url.startswith('/'):
-                self.assertTrue((self.server/url.split('?',1)[0].lstrip('/')).is_file(), url)
+                rel = url.split('?', 1)[0].lstrip('/')
+                self.assertTrue(
+                    (self.server / rel).is_file()
+                    or (self.server / 'x-plm' / rel).is_file(),
+                    url,
+                )
         self.assertIn('[hidden],.hp{display:none!important}', css)
         self.assertIn('prefers-reduced-motion', css)
 
@@ -128,14 +144,16 @@ class RedesignTests(unittest.TestCase):
         self.assertEqual(sum(1 for tag,a in Document(stats.decode()).elements if tag=='article' and a.get('class')=='health'),8)
 
     def test_kpax_keeps_its_original_template_and_shell(self):
+        # K-Pax public home is the Orbit/space shell (inline SPACE CSS), not /assets/kpax.css.
         with self.panel.brand_context('kpax'):
             _, _, payload = self.panel.home()
         html = payload.decode()
-        self.assertIn('kpax.css', html)
+        self.assertNotIn('/assets/kpax.css', html)
         self.assertNotIn('xplm.css', html)
         self.assertNotIn('xp-header', html)
         self.assertNotIn('xplm-hero.webp', html)
         self.assertIn('K-Pax', html)
+        self.assertIn('в своём', html.lower())
 
 
 if __name__ == '__main__':

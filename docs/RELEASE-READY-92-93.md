@@ -23,6 +23,18 @@ Rollback clients: **v1.0.70** tags. Rollback panel: previous `pre-deploy-*` stam
 - Initial URL must be brand host `/download/*` **or** `github.com/uvarov89/k-pax/releases/download/…` with brand filename prefix.
 - CDN hosts allowed only after that hop: `release-assets.githubusercontent.com` / `objects.githubusercontent.com` under `/github-production-release-asset…`.
 - Cross-brand EXE/APK rejected (K-Pax ↔ X-Plm). Covered by unit tests.
+- Live proof (2026-11-30): current `v1.0.81` EXE / `v1.0.84` APK (K-Pax + X-Plm) all `302 → release-assets.githubusercontent.com/github-production-release-asset… → 200`. CDN is never a trusted *initial* URL.
+
+## Verification evidence (prep, no public publish)
+
+| Gate | Result |
+|------|--------|
+| Unsigned `client-build` [46367319086](https://github.com/uvarov89/k-pax/actions/runs/46367319086) | success — kpax+xplm Windows test zips + debug APKs |
+| `flutter test` update CDN (both brands) + SoftProbe/Reconnect/Reserve/brand vault | PASS |
+| `python tools/singbox/compat_check.py` | OK (no libbox bump) |
+| `unittest` `test_app_login_*` (#93) | PASS (K-Pax + X-Plm) |
+| Live updater JSON | still **1.0.81** Win / **1.0.84** Android (do not retarget until assets HEAD 200) |
+| New asset tags `v1.0.85*` / `v2.0.2*` | HEAD **404** until owner publish |
 
 ## Independent brand gates
 

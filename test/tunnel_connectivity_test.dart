@@ -101,4 +101,40 @@ void main() {
     expect(kSoftProbeTimeout.inMilliseconds, greaterThanOrEqualTo(2000));
     expect(kSoftProbeTimeout.inMilliseconds, lessThanOrEqualTo(3000));
   });
+
+  test('ViaProxy keeps caller SoftProbe when Clash API is unreachable', () async {
+    // Mirrors Android: Clash netns isolation must not discard IP SoftProbe.
+    final result = await verifyTunnelConnectivityViaProxy(
+      clashSecret: 'unit-test-secret',
+      clashProofAttempts: 1,
+      probe: (_) async => const EgressProbeResult(
+        ok: true,
+        ip: '203.0.113.10',
+        countryCode: 'DE',
+        source: 'unit',
+      ),
+    );
+    expect(result.ip, '203.0.113.10');
+    expect(result.clashOk, isFalse);
+  });
+
+  test('ViaProxy default does not require mixed proxy SoftProbe', () async {
+    // Regression guard: forcing 127.0.0.1:2080 broke Android UI→VPN netns.
+    var probes = 0;
+    final result = await verifyTunnelConnectivityViaProxy(
+      clashSecret: 'unit-test-secret',
+      clashProofAttempts: 1,
+      requireLocalMixedProxy: false,
+      probe: (_) async {
+        probes++;
+        return const EgressProbeResult(
+          ok: true,
+          ip: '203.0.113.11',
+          countryCode: 'FI',
+        );
+      },
+    );
+    expect(probes, greaterThan(0));
+    expect(result.ip, '203.0.113.11');
+  });
 }

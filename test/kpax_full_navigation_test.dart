@@ -41,22 +41,21 @@ void main() {
     expect(find.text('draft@example.com'), findsOneWidget);
   });
 
-  testWidgets('gear opens full settings instead of reduced fallback', (
-    t,
-  ) async {
-    var opened = 0;
+  testWidgets('gear opens HTML-matching in-shell settings', (t) async {
     await t.pumpWidget(
       MaterialApp(
         home: KpaxSpaceUi(
           data: const KpaxSpaceData(),
           actions: actions,
-          onOpenSettings: () => opened++,
         ),
       ),
     );
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Настройки'));
-    expect(opened, 1);
+    await t.pumpAndSettle();
+    expect(find.text('Все параметры на своих местах'), findsOneWidget);
+    expect(find.text('ПОДКЛЮЧЕНИЕ'), findsOneWidget);
+    expect(find.text('РАСШИРЕННЫЕ'), findsOneWidget);
   });
 
   testWidgets('localized shell uses controller labels', (t) async {

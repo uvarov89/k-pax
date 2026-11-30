@@ -92,10 +92,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Настройки'));
     await tester.pumpAndSettle();
-    expect(find.text('Диагностика'), findsOneWidget);
+    expect(find.text('Все параметры на своих местах'), findsOneWidget);
+    expect(find.text('Параметры соединения'), findsOneWidget);
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
-    expect(find.text('Ваш профиль'), findsOneWidget);
+    expect(find.text('Ваш аккаунт'), findsOneWidget);
   });
   testWidgets('short viewport and enlarged text do not overflow', (
     tester,

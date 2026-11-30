@@ -90,9 +90,12 @@ class EnsureCiE2eEnvRuRu2(unittest.TestCase):
                 if "=" in line and not line.lstrip().startswith("#")
                 for k, v in [line.split("=", 1)]
             }
-            self.assertEqual(env["E2E_RU_HOST"], "ru.example")
-            self.assertEqual(env["E2E_FRONT_HOST"], "ru.example")
-            self.assertEqual(env["E2E_RU2_HOST"], "ru2.example")
+            # Connect hosts are node IPs (self_domain is SNI-only).
+            self.assertEqual(env["E2E_RU_HOST"], "195.133.45.167")
+            self.assertEqual(env["E2E_FRONT_HOST"], "195.133.45.167")
+            self.assertEqual(env["E2E_RU2_HOST"], "152.228.112.142")
+            self.assertEqual(env["E2E_RU_SNI"], "ru.sni")
+            self.assertEqual(env["E2E_RU2_SNI"], "ru2.sni")
             self.assertNotEqual(env["E2E_RU_HOST"], env["E2E_RU2_HOST"])
             self.assertNotEqual(env["E2E_RU_PBK"], env["E2E_RU2_PBK"])
             self.assertEqual(env["E2E_EXPECT_DE_IP"], "31.77.116.51")

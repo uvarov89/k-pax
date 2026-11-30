@@ -16,6 +16,8 @@ import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'package:pulse_vpn/features/account/account_screen.dart';
 import 'package:pulse_vpn/features/home/onboarding_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_catalog.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/settings/about_screen.dart';
@@ -23,6 +25,7 @@ import 'package:pulse_vpn/features/kpax_space/kpax_space_home_details.dart';
 import 'package:pulse_vpn/features/settings/app_update_prompt.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
 import 'package:pulse_vpn/features/settings/windows_split_screen.dart';
+import 'package:pulse_vpn/core/security/dns_shield_policy.dart';
 
 class KpaxSpaceScreen extends StatefulWidget {
   const KpaxSpaceScreen({super.key});
@@ -33,6 +36,7 @@ class KpaxSpaceScreen extends StatefulWidget {
 
 class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   VpnController? _bound;
+  String _versionLabel = '';
 
   @override
   void initState() {
@@ -46,6 +50,15 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       _bound = controller;
       controller.addListener(_onControllerFlash);
       _onControllerFlash();
+      try {
+        final info = await PackageInfo.fromPlatform();
+        if (!mounted) return;
+        setState(() {
+          _versionLabel = info.buildNumber.isEmpty
+              ? info.version
+              : '${info.version} (${info.buildNumber})';
+        });
+      } catch (_) {}
     });
   }
 
@@ -885,11 +898,57 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
           : null,
     );
 
-    // Gear opens the in-shell Settings page that mirrors the HTML review.
+    // All 19 HTML screens live in the space shell (tabs + catalog stack).
     final child = KpaxSpaceUi(
       data: data,
       actions: actions,
       homeDetails: KpaxSpaceHomeDetails(onAccount: _openAccountDetails),
+      catalogBindings: (go) {
+        final settings = controller.appSettings;
+        final dnsIdx = controller.proSettings.dnsShieldModeIndex.clamp(
+          0,
+          DnsShieldMode.values.length - 1,
+        );
+        final dnsLabel = switch (DnsShieldMode.values[dnsIdx]) {
+          DnsShieldMode.off => 'Выключен',
+          DnsShieldMode.standard => 'Стандартный',
+          DnsShieldMode.strict => 'Строгий',
+        };
+        return KpaxSpaceCatalogBindings(
+          data: data,
+          actions: actions,
+          go: go,
+          sessionLabel: controller.sessionLabel,
+          trafficLabel: controller.trafficStatsLabel,
+          versionLabel: _versionLabel,
+          referralLink: controller.account.referralCode.isEmpty
+              ? ''
+              : controller.account.referralLink,
+          deviceRows: controller.devices
+              .map(
+                (device) => (
+                  device.label.isEmpty ? device.id : device.label,
+                  device.online
+                      ? (controller.strings.isRu ? 'Активно' : 'Active')
+                      : (device.detail.isEmpty
+                            ? (controller.strings.isRu
+                                  ? 'Последняя активность'
+                                  : 'Last seen')
+                            : device.detail),
+                ),
+              )
+              .toList(),
+          dnsModeLabel: dnsLabel,
+          priceLabel: '${AppBrand.current.priceRub} ₽',
+          periodLabel: controller.strings.isRu ? '30 дней' : '30 days',
+          splitModeLabel: switch (settings.splitTunnelMode) {
+            SplitTunnelMode.allApps => controller.strings.splitModeAll,
+            SplitTunnelMode.excludeSelected =>
+              controller.strings.splitModeExclude,
+            SplitTunnelMode.includeOnly => controller.strings.splitModeInclude,
+          },
+        );
+      },
     );
     if (!kIsWeb && Platform.isWindows) {
       return ColoredBox(

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_catalog.dart';
 
 /// Presentation only. Bind data/actions to the existing K-Pax controller.
 /// Do not wrap X-Plm in this theme or replace the production entrypoint.
@@ -266,6 +267,7 @@ class KpaxSpaceUi extends StatefulWidget {
     this.serversBuilder,
     this.homeDetails,
     this.onOpenSettings,
+    this.catalogBindings,
   });
   final KpaxSpaceData data;
   final KpaxSpaceActions actions;
@@ -273,58 +275,90 @@ class KpaxSpaceUi extends StatefulWidget {
   final WidgetBuilder? accountBuilder, serversBuilder;
   final Widget? homeDetails;
   final VoidCallback? onOpenSettings;
+  /// Live labels for the 19 HTML screens (traffic, devices, version, …).
+  final KpaxSpaceCatalogBindings Function(ValueChanged<KpaxSpacePageId> go)?
+      catalogBindings;
   @override
   State<KpaxSpaceUi> createState() => _KpaxSpaceUiState();
 }
 
 class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
   late KpaxSpaceTab tab = widget.initialTab;
-  bool settings = false;
+  final List<KpaxSpacePageId> stack = <KpaxSpacePageId>[];
+
+  bool get _inPage => stack.isNotEmpty;
+  KpaxSpacePageId? get _page => stack.isEmpty ? null : stack.last;
+
+  void go(KpaxSpacePageId id) {
+    if (id == KpaxSpacePageId.home) {
+      setState(() {
+        stack.clear();
+        tab = KpaxSpaceTab.home;
+      });
+      return;
+    }
+    if (id == KpaxSpacePageId.servers) {
+      setState(() {
+        stack.clear();
+        tab = KpaxSpaceTab.servers;
+      });
+      return;
+    }
+    if (id == KpaxSpacePageId.account) {
+      setState(() {
+        stack.clear();
+        tab = KpaxSpaceTab.account;
+      });
+      return;
+    }
+    if (widget.onOpenSettings != null && id == KpaxSpacePageId.settings) {
+      widget.onOpenSettings!();
+      return;
+    }
+    setState(() {
+      if (_page == id) return;
+      stack.add(id);
+    });
+  }
+
+  void _back() {
+    if (stack.isEmpty) return;
+    setState(() => stack.removeLast());
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: KpaxSpaceTokens.theme,
     child: Builder(
       builder: (context) => PopScope(
-        canPop: !settings && tab == KpaxSpaceTab.home,
+        canPop: !_inPage && tab == KpaxSpaceTab.home,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
-          setState(() {
-            if (settings) {
-              settings = false;
-            } else {
-              tab = KpaxSpaceTab.home;
-            }
-          });
+          if (_inPage) {
+            _back();
+            return;
+          }
+          setState(() => tab = KpaxSpaceTab.home);
         },
         child: Scaffold(
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 390),
               child: KpaxEarthBackground(
-                home: !settings && tab == KpaxSpaceTab.home,
+                home: !_inPage && tab == KpaxSpaceTab.home,
                 child: SafeArea(
                   child: Column(
                     children: [
                       _header(),
-                      Expanded(
-                        child: settings
-                            ? _settings()
-                            : IndexedStack(
-                                index: tab.index,
-                                children: [
-                                  _home(),
-                                  widget.serversBuilder?.call(context) ??
-                                      _servers(),
-                                  widget.accountBuilder?.call(context) ??
-                                      _account(),
-                                ],
-                              ),
-                      ),
-                      if (!settings)
+                      Expanded(child: _body()),
+                      if (!_inPage)
                         KpaxSpaceBottomNav(
                           tab: tab,
                           english: widget.data.english,
-                          onChanged: (value) => setState(() => tab = value),
+                          onChanged: (value) => setState(() {
+                            stack.clear();
+                            tab = value;
+                          }),
                         ),
                     ],
                   ),
@@ -337,20 +371,45 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
     ),
   );
 
+  Widget _body() {
+    final page = _page;
+    if (page == null) {
+      return IndexedStack(
+        index: tab.index,
+        children: [
+          _home(),
+          widget.serversBuilder?.call(context) ?? _servers(),
+          widget.accountBuilder?.call(context) ?? _account(),
+        ],
+      );
+    }
+    if (page == KpaxSpacePageId.settings) return _settings();
+    final bindings =
+        widget.catalogBindings?.call(go) ??
+        KpaxSpaceCatalogBindings(
+          data: widget.data,
+          actions: widget.actions,
+          go: go,
+        );
+    return KpaxSpaceCatalogPage(id: page, bindings: bindings);
+  }
+
   double get pad => MediaQuery.sizeOf(context).width < 360 ? 20 : 24;
   Widget _header() => Padding(
     padding: EdgeInsets.fromLTRB(pad, 23, pad, 12),
     child: Row(
       children: [
-        if (settings)
+        if (_inPage)
           IconButton(
             tooltip: 'Назад',
-            onPressed: () => setState(() => settings = false),
+            onPressed: _back,
             icon: const Icon(Icons.arrow_back, size: 25),
           ),
         Expanded(
           child: Text(
-            settings ? (widget.data.english ? 'Settings' : 'Настройки') : 'K-Pax',
+            _inPage
+                ? (_page!.title(widget.data.english))
+                : 'K-Pax',
             style: const TextStyle(
               fontSize: 24,
               height: 1.25,
@@ -359,16 +418,10 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
             ),
           ),
         ),
-        if (!settings)
+        if (!_inPage)
           IconButton(
             tooltip: widget.data.english ? 'Settings' : 'Настройки',
-            onPressed: () {
-              if (widget.onOpenSettings != null) {
-                widget.onOpenSettings!();
-              } else {
-                setState(() => settings = true);
-              }
-            },
+            onPressed: () => go(KpaxSpacePageId.settings),
             icon: const Icon(Icons.tune_outlined, size: 23),
           ),
       ],
@@ -516,16 +569,26 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
                       icon: Icons.public_outlined,
                       title: widget.data.locationLabel,
                       subtitle: widget.data.activeCountry,
-                      onTap: () => setState(() => tab = KpaxSpaceTab.servers),
+                      onTap: () => go(KpaxSpacePageId.servers),
                     ),
                     const Divider(height: 1),
-                    KpaxSpaceRow(title: widget.data.subscriptionLabel,
-                      subtitle: widget.data.english ? 'Details in your account' : 'Срок и условия — в аккаунте',
-                      onTap: () => setState(() => tab = KpaxSpaceTab.account)),
+                    KpaxSpaceRow(
+                      title: widget.data.subscriptionLabel,
+                      subtitle: widget.data.english
+                          ? 'Details in your account'
+                          : 'Срок и условия — в аккаунте',
+                      onTap: () => go(KpaxSpacePageId.account),
+                    ),
                     const Divider(height: 1),
-                    KpaxSpaceRow(title: widget.data.english ? 'Connection settings' : 'Параметры соединения',
-                      subtitle: widget.data.english ? 'Protocol · DNS · protection' : 'Протокол · DNS · защита',
-                      onTap: widget.actions.onNetwork),
+                    KpaxSpaceRow(
+                      title: widget.data.english
+                          ? 'Connection settings'
+                          : 'Параметры соединения',
+                      subtitle: widget.data.english
+                          ? 'Protocol · DNS · protection'
+                          : 'Протокол · DNS · защита',
+                      onTap: () => go(KpaxSpacePageId.pro),
+                    ),
                   ],
                 ),
               ],
@@ -611,13 +674,47 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
     String tr(String ru, String en) => widget.data.english ? en : ru;
     final actions = widget.actions;
     final rows = <(String, String, VoidCallback?)>[
-      (tr('Вход и подписки','Sign-in and subscriptions'), tr('Почта · Telegram · ссылка подписки','Email · Telegram · subscription link'), actions.onProfile),
-      (tr('Устройства','Devices'), tr('Управление активными устройствами','Manage active devices'), actions.onDevices),
-      (tr('Продлить подписку','Renew subscription'), tr('Тариф K-Pax','K-Pax plan'), actions.onRenew),
-      (tr('Пригласить друга','Invite a friend'), tr('Реферальная ссылка','Referral link'), actions.onInvite),
-      (tr('Статистика','Statistics'), tr('Сессия и объём трафика','Session and traffic'), actions.onTraffic),
-      (tr('Поддержка','Support'), tr('Связаться с поддержкой','Contact support'), actions.onSupport),
-      (tr('Настройки','Settings'), tr('Параметры приложения','Application preferences'), widget.onOpenSettings ?? () => setState(() => settings = true)),
+      (
+        tr('Вход и подписки', 'Sign-in and subscriptions'),
+        tr(
+          'Почта · Telegram · ссылка подписки',
+          'Email · Telegram · subscription link',
+        ),
+        () => go(KpaxSpacePageId.login),
+      ),
+      (
+        tr('Устройства', 'Devices'),
+        tr(
+          'Управление активными устройствами',
+          'Manage active devices',
+        ),
+        () => go(KpaxSpacePageId.devices),
+      ),
+      (
+        tr('Продлить подписку', 'Renew subscription'),
+        tr('Тариф K-Pax', 'K-Pax plan'),
+        () => go(KpaxSpacePageId.paywall),
+      ),
+      (
+        tr('Пригласить друга', 'Invite a friend'),
+        tr('Реферальная ссылка', 'Referral link'),
+        () => go(KpaxSpacePageId.invite),
+      ),
+      (
+        tr('Статистика', 'Statistics'),
+        tr('Сессия и объём трафика', 'Session and traffic'),
+        () => go(KpaxSpacePageId.traffic),
+      ),
+      (
+        tr('Поддержка', 'Support'),
+        tr('Связаться с поддержкой', 'Contact support'),
+        () => go(KpaxSpacePageId.support),
+      ),
+      (
+        tr('Настройки', 'Settings'),
+        tr('Параметры приложения', 'Application preferences'),
+        () => go(KpaxSpacePageId.settings),
+      ),
     ];
     return ListView(padding: EdgeInsets.fromLTRB(pad, 12, pad, 24), children: [
       _Title(tr('Аккаунт', 'Account')),
@@ -681,15 +778,12 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
         const Divider(height: 1),
         KpaxSpaceRow(
           title: tr('Подписка', 'Subscription'),
-          onTap: a.onRenew,
+          onTap: () => go(KpaxSpacePageId.paywall),
         ),
         const Divider(height: 1),
         KpaxSpaceRow(
           title: tr('Аккаунт', 'Account'),
-          onTap: () => setState(() {
-            settings = false;
-            tab = KpaxSpaceTab.account;
-          }),
+          onTap: () => go(KpaxSpacePageId.account),
         ),
         if (a.onNotifications != null) ...[
           const Divider(height: 1),
@@ -761,7 +855,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
                     'Apps and routing mode',
                   )
                 : d.splitSubtitle,
-            onTap: a.onSplitTunnel,
+            onTap: () => go(KpaxSpacePageId.split),
           ),
         ],
         if (d.isAndroid && a.onAlwaysOn != null) ...[
@@ -772,7 +866,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
               'Системные настройки Android',
               'Android system VPN settings',
             ),
-            onTap: a.onAlwaysOn,
+            onTap: () => go(KpaxSpacePageId.always),
           ),
         ],
         _Group(tr('РАСШИРЕННЫЕ', 'ADVANCED')),
@@ -783,7 +877,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
             'Протокол · DNS · IPv6 · переподключение',
             'Protocol · DNS · IPv6 · reconnect',
           ),
-          onTap: a.onNetwork,
+          onTap: () => go(KpaxSpacePageId.pro),
         ),
         _Group(tr('ПРИЛОЖЕНИЕ', 'APPLICATION')),
         if (a.onLanguage != null) ...[
@@ -797,7 +891,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
         const Divider(height: 1),
         KpaxSpaceRow(
           title: tr('О приложении', 'About'),
-          onTap: a.onAbout,
+          onTap: () => go(KpaxSpacePageId.about),
         ),
         if (d.isWindows && a.onQuit != null) ...[
           const SizedBox(height: 10),

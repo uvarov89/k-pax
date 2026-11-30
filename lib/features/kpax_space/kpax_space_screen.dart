@@ -22,6 +22,7 @@ import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_home_details.dart';
 import 'package:pulse_vpn/features/settings/app_update_prompt.dart';
+import 'package:pulse_vpn/features/settings/dns_shield_screen.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
 import 'package:pulse_vpn/features/settings/windows_split_screen.dart';
 import 'package:pulse_vpn/core/security/dns_shield_policy.dart';
@@ -36,6 +37,7 @@ class KpaxSpaceScreen extends StatefulWidget {
 class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   VpnController? _bound;
   String _versionLabel = '';
+  ValueChanged<KpaxSpacePageId>? _goPage;
 
   @override
   void initState() {
@@ -94,16 +96,30 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     );
   }
 
+  void _openPaywallInShell({bool fromExpired = false}) {
+    final go = _goPage;
+    if (go != null) {
+      go(KpaxSpacePageId.paywall);
+      return;
+    }
+    unawaited(openPaywall(context, fromExpired: fromExpired));
+  }
+
   Future<void> _onPrimaryPressed(VpnController controller) async {
     if (controller.connectionState == VpnConnectionState.disconnecting) return;
     if (!controller.hasAccess &&
         controller.isKPaxSubscription &&
         !controller.isLoginWaiting &&
         !controller.needsLink) {
-      await openPaywall(context, fromExpired: true);
+      _openPaywallInShell(fromExpired: true);
       return;
     }
     if (controller.needsLink) {
+      final go = _goPage;
+      if (go != null) {
+        go(KpaxSpacePageId.login);
+        return;
+      }
       await _openAccountDetails();
       return;
     }
@@ -112,8 +128,25 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       return;
     }
     final ok = await controller.connect();
-    if (!ok && mounted && controller.isKPaxSubscription) {
-      await openPaywall(context, fromExpired: true);
+    if (!mounted) return;
+    if (!ok && controller.isKPaxSubscription) {
+      _openPaywallInShell(fromExpired: true);
+      return;
+    }
+    // Surface connection failures instead of appearing as a no-op.
+    if (controller.connectionState == VpnConnectionState.error) {
+      final msg = controller.errorMessage?.trim();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            (msg == null || msg.isEmpty)
+                ? (controller.strings.isRu
+                      ? 'Не удалось подключиться'
+                      : 'Could not connect')
+                : msg,
+          ),
+        ),
+      );
     }
   }
 
@@ -629,10 +662,18 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       onSelectLocation: (id) => _selectLocation(controller, id),
       onRefreshLocations: controller.refreshServers,
       onRenew: () =>
-          openPaywall(context, fromExpired: phase == KpaxSpacePhase.expired),
-      onProfile: _openAccountDetails,
+          _openPaywallInShell(fromExpired: phase == KpaxSpacePhase.expired),
+      onProfile: () {
+        final go = _goPage;
+        if (go != null) {
+          go(KpaxSpacePageId.login);
+          return;
+        }
+        unawaited(_openAccountDetails());
+      },
       onNetwork: () async {
         await controller.setUserMode(AppUserMode.pro);
+        _goPage?.call(KpaxSpacePageId.pro);
       },
       onSupport: _openSupport,
       onLogout: signedIn ? () => _confirmLogout(controller) : null,
@@ -677,8 +718,18 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     final child = KpaxSpaceUi(
       data: data,
       actions: actions,
-      homeDetails: KpaxSpaceHomeDetails(onAccount: _openAccountDetails),
+      homeDetails: KpaxSpaceHomeDetails(
+        onAccount: () {
+          final go = _goPage;
+          if (go != null) {
+            go(KpaxSpacePageId.login);
+            return;
+          }
+          unawaited(_openAccountDetails());
+        },
+      ),
       catalogBindings: (go) {
+        _goPage = go;
         final settings = controller.appSettings;
         final dnsIdx = controller.proSettings.dnsShieldModeIndex.clamp(
           0,
@@ -732,16 +783,47 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
                 },
           onOpenSystemVpn: () => _openAlwaysOn(controller),
           onCheckUpdate: () => checkForAppUpdate(context, manual: true),
-          onPay: () => openPaywall(context),
-          onVerifyPayment: () => openPaywall(context),
-          onProbeNodes: () async {
-            await controller.setUserMode(AppUserMode.pro);
-            if (mounted) await showProSettingsSheet(context);
-          },
+          onPay: () => go(KpaxSpacePageId.paywall),
+          onVerifyPayment: () => controller.reloadSubscription(),
+          onProbeNodes: () => controller.runNodeProbe(),
           onRemoveDevice: signedIn
               ? () => _openDevices(controller)
-              : _openAccountDetails,
+              : () => go(KpaxSpacePageId.login),
           onRefreshDevices: signedIn ? () => controller.loadDevices() : null,
+          // Live controls — never stack a second Material route on top.
+          liveBodyFor: (id) => switch (id) {
+            KpaxSpacePageId.pro => Theme(
+              data: KpaxSpaceTokens.theme,
+              child: ProSettingsSheet(
+                embeddedInShell: true,
+                onOpenDns: () => go(KpaxSpacePageId.dns),
+                onOpenSplit: () => go(KpaxSpacePageId.split),
+                onOpenPaywall: () => go(KpaxSpacePageId.paywall),
+              ),
+            ),
+            KpaxSpacePageId.paywall => Theme(
+              data: KpaxSpaceTokens.theme,
+              child: PaywallScreen(
+                embeddedInShell: true,
+                fromExpired: phase == KpaxSpacePhase.expired,
+              ),
+            ),
+            KpaxSpacePageId.login => Theme(
+              data: KpaxSpaceTokens.theme,
+              child: const AccountScreen(),
+            ),
+            KpaxSpacePageId.dns => Theme(
+              data: KpaxSpaceTokens.theme,
+              child: const DnsShieldScreen(),
+            ),
+            KpaxSpacePageId.split => Theme(
+              data: KpaxSpaceTokens.theme,
+              child: (!kIsWeb && Platform.isAndroid)
+                  ? const SplitTunnelScreen()
+                  : const WindowsSplitScreen(),
+            ),
+            _ => null,
+          },
         );
       },
     );

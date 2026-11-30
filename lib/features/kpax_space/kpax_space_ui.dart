@@ -375,6 +375,8 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
                       KpaxSpaceBottomNav(
                         tab: tab,
                         english: widget.data.english,
+                        // While a nested page is open, do not fake an active tab.
+                        highlightTab: !_inPage,
                         onChanged: (value) => setState(() {
                           stack.clear();
                           tab = value;
@@ -953,9 +955,11 @@ class KpaxSpaceBottomNav extends StatelessWidget {
     required this.tab,
     required this.onChanged,
     this.english = false,
+    this.highlightTab = true,
   });
   final KpaxSpaceTab tab;
   final bool english;
+  final bool highlightTab;
   final ValueChanged<KpaxSpaceTab> onChanged;
   @override
   Widget build(BuildContext context) => Container(
@@ -974,7 +978,7 @@ class KpaxSpaceBottomNav extends StatelessWidget {
         ])
           Expanded(
             child: Semantics(
-              selected: tab == item.$1,
+              selected: highlightTab && tab == item.$1,
               button: true,
               label: item.$3,
               child: InkWell(
@@ -988,7 +992,7 @@ class KpaxSpaceBottomNav extends StatelessWidget {
                         fontSize: 21,
                         height: 1.3,
                         fontWeight: FontWeight.w400,
-                        color: tab == item.$1
+                        color: highlightTab && tab == item.$1
                             ? KpaxSpaceTokens.accent
                             : KpaxSpaceTokens.secondary,
                       ),
@@ -999,7 +1003,7 @@ class KpaxSpaceBottomNav extends StatelessWidget {
                         fontSize: 10,
                         height: 2.2,
                         fontWeight: FontWeight.w400,
-                        color: tab == item.$1
+                        color: highlightTab && tab == item.$1
                             ? KpaxSpaceTokens.accent
                             : KpaxSpaceTokens.secondary,
                       ),

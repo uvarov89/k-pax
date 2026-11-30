@@ -60,21 +60,21 @@ WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
     "v2.0.4-windows/K-Pax-Setup-2.0.4.exe"
 )
-# Android sideload track stays 1.0.x for updater continuity.
-ANDROID_APP_VERSION = "1.0.86"
+# Android aligned to Orbit 2.0.4 (same line as Windows) for both brands.
+ANDROID_APP_VERSION = "2.0.4"
 ANDROID_APP_URL = "https://k-pax.space/download/android"
 ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.86/K-Pax-1.0.86.apk"
+    "v2.0.4/K-Pax-2.0.4.apk"
 )
-XPLM_ANDROID_APP_VERSION = "1.0.86"
+XPLM_ANDROID_APP_VERSION = "2.0.4"
 # Public download links stay on x-plm.online (no github.com/.../k-pax in UI).
 XPLM_ANDROID_APP_URL = "https://x-plm.online/download/android"
 XPLM_ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.86-xplm/X-Plm-1.0.86.apk"
+    "v2.0.4-xplm/X-Plm-2.0.4.apk"
 )
-# Same Orbit line as K-Pax Windows (pubspec 2.0.2); sideload users on 1.0.81 still upgrade.
+# Same Orbit line as K-Pax Windows (pubspec 2.0.4); sideload users on 1.0.x still upgrade.
 XPLM_WINDOWS_APP_VERSION = "2.0.4"
 XPLM_WINDOWS_APP_URL = "https://x-plm.online/download/windows"
 XPLM_WINDOWS_APP_ASSET = (

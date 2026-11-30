@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pulse_vpn/core/crypto/trust_roots.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/tunnel_node.dart';
-import 'package:pulse_vpn/core/protocols/wireguard_option.dart';
 import 'package:pulse_vpn/core/security/dns_shield_policy.dart';
 import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 import 'package:pulse_vpn/core/services/dns_shield_engine.dart';
@@ -112,13 +111,11 @@ void main() {
   });
 
   group('TunnelProtocol experimental UDP gating', () {
-    test('wireguard/amnezia gated; default auto is not experimental', () {
+    test('wireguard/amnezia stay experimental and hidden from Pro UI', () {
       expect(TunnelProtocol.wireguard.isExperimentalUdpTunnel, isTrue);
       expect(TunnelProtocol.amneziaWg.isExperimentalUdpTunnel, isTrue);
       expect(TunnelProtocol.auto.isExperimentalUdpTunnel, isFalse);
-      expect(WireGuardOption.mayOfferInUi, isFalse);
-      expect(WireGuardOption.isSelected(const ProSettings(protocol: TunnelProtocol.wireguard)), isTrue);
-      expect(WireGuardOption.engineReady, isFalse);
+      // P3.1 removed from Roadmap 29 — UI filters isExperimentalUdpTunnel.
     });
   });
 

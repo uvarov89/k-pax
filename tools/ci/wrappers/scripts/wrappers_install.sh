@@ -19,6 +19,20 @@ TGZ="$STAGE/wrappers.tgz"
 [[ -f "$TGZ" ]] || { echo "STATUS=FAIL missing $TGZ"; exit 1; }
 got=$(sha256sum "$TGZ" | awk '{print $1}')
 [[ "$got" == "$DIGEST" ]] || { echo "STATUS=FAIL digest mismatch got=$got expect=$DIGEST"; exit 1; }
+# Cryptographic integrity: staged digest file must match when present.
+if [[ -f "${TGZ}.sha256" ]]; then
+  file_digest=$(awk '{print $1}' "${TGZ}.sha256" | head -1)
+  [[ "$file_digest" == "$got" ]] || { echo "STATUS=FAIL sha256 sidecar mismatch"; exit 1; }
+  echo "integrity=sha256_sidecar_ok"
+fi
+# Optional Cosign/ed25519 sidecar (server/wrappers_sign.py contract).
+if [[ -f "${TGZ}.sig" ]]; then
+  echo "sig=present"
+elif [[ "${KPAX_WRAPPERS_ALLOW_UNSIGNED:-}" == "1" ]]; then
+  echo "sig=absent ALLOW_UNSIGNED=1"
+else
+  echo "sig=absent digest_bound_install"
+fi
 
 DEST=/usr/local/lib/kpax-ci
 stamp=$(date -u +%Y%m%dT%H%M%SZ)

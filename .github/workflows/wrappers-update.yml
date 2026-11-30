@@ -60,6 +60,8 @@ jobs:
           DIGEST=$(sha256sum /tmp/kpax-wrap-out/wrappers.tgz | awk '{print $1}')
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
           echo "WRAPPERS_DIGEST=$DIGEST"
+          # Trusted content binding for install (sha256 sidecar + --digest).
+          printf '%s  wrappers.tgz\n' "$DIGEST" > /tmp/kpax-wrap-out/wrappers.tgz.sha256
           EXPECTED='${{ inputs.expected_digest }}'
           if [[ -n "$EXPECTED" && "$EXPECTED" != "$DIGEST" ]]; then
             echo "::error::digest mismatch expected=$EXPECTED got=$DIGEST"
@@ -74,6 +76,13 @@ jobs:
           done < <(ls -A tools/ci/wrappers)
           # Offline digest+layout contract (same checks as on-panel install)
           bash tools/ci/wrappers_pack_validate.sh /tmp/kpax-wrap-out/wrappers.tgz "$DIGEST"
+          # Optional Cosign blob signature when runner has key material.
+          if command -v cosign >/dev/null 2>&1 && [[ -n "${COSIGN_KEY:-}" ]]; then
+            cosign sign-blob --yes --key "$COSIGN_KEY" \
+              /tmp/kpax-wrap-out/wrappers.tgz \
+              --output-signature /tmp/kpax-wrap-out/wrappers.tgz.sig \
+              || echo "::warning::cosign sign-blob failed; continuing digest-bound"
+          fi
 
       - name: Setup SSH
         env:
@@ -92,6 +101,10 @@ jobs:
           SCP=(scp -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
           "${SSH[@]}" "gha@$PANEL" 'rm -rf /tmp/kpax-ci-stage && mkdir -m 700 /tmp/kpax-ci-stage && test "$(stat -c %U /tmp/kpax-ci-stage)" = "$(id -un)" && test "$(stat -c %a /tmp/kpax-ci-stage)" = 700'
           "${SCP[@]}" /tmp/kpax-wrap-out/wrappers.tgz "gha@$PANEL:/tmp/kpax-ci-stage/wrappers.tgz"
+          "${SCP[@]}" /tmp/kpax-wrap-out/wrappers.tgz.sha256 "gha@$PANEL:/tmp/kpax-ci-stage/wrappers.tgz.sha256"
+          if [[ -f /tmp/kpax-wrap-out/wrappers.tgz.sig ]]; then
+            "${SCP[@]}" /tmp/kpax-wrap-out/wrappers.tgz.sig "gha@$PANEL:/tmp/kpax-ci-stage/wrappers.tgz.sig"
+          fi
           EXTRA=()
           if [[ "$PUSH" == "true" ]]; then EXTRA+=(--push-nodes); fi
           # First-time bootstrap: if wrappers-install missing, root path is required offline.

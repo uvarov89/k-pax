@@ -20,7 +20,8 @@ if grep -E 'HEALTH_FAIL|STATUS=FAIL|^[^:]+:[0-9]+:E2E_FAIL required|^[^:]+:[0-9]
   head -80 "$tmp" || true
   exit 1
 fi
-if grep -R -E 'PL_PATH=FAIL|front-pl:' "$root" >/dev/null 2>&1; then
+# Warn only when PL is actually marked FAIL — not on OK front-pl SoftProbe lines.
+if grep -R -E 'PL_PATH=FAIL' "$root" >/dev/null 2>&1; then
   echo "::warning::PL SoftProbe path is FAIL (DE/FI fronts OK). See docs/OPS-PROVIDER-APIS.md / HANDOFF."
 fi
 echo "fail_if_marked: clean"

@@ -1,47 +1,64 @@
-# Wrappers-update ready pack (PR #77 / Roadmap 29)
+# Wrappers-update ready pack (Roadmap 29 / post PR #77)
 
 **Do not run until owner posts `CONFIRM: WRAPPERS` and approves Environment `production`.**  
-Panel `deploy` is a **separate** later stage.
+Panel `deploy` is a **separate** later stage. Extended `update_fail` / connect analytics need this install first.
 
 ## What changes on install
 
-Only `tools/ci/wrappers` (`kpax-ci` + `scripts/`). Notable script deltas vs production:
+Only `tools/ci/wrappers` (`kpax-ci` + `scripts/`). Deltas vs older production wrappers:
 
-- `scripts/analytics.py` — `update_fail_by_error_code`, `update_fail_by_code_and_error`, platform×brand×version (forensic slice of the historical 22 + future codes)
-- `scripts/route_ops.py` — `REQUESTED_TARGET` fail-closed correlation (already used by workflow grep)
+- `scripts/analytics.py` — `update_fail_by_error_code`, `update_fail_by_code_and_error`, platform×brand×version
+- `scripts/route_ops.py` — `REQUESTED_TARGET` fail-closed correlation
 
-No panel.py / tariff / auth / subscription schema changes in this pack.
+No `panel.py` / tariff / auth / subscription schema changes in this pack.
 
-## Precomputed digest (branch tip; rebuild after every wrappers edit)
+## Digest + signature + backup + rollback
 
-Local pack from this worktree (LF may differ on Windows vs Actions Linux tarball):
+| Control | Mechanism |
+|---------|-----------|
+| **Digest** | Actions builds `wrappers.tgz`, prints `WRAPPERS_DIGEST=…`, optional `expected_digest=` must match. Install refuses mismatch. |
+| **Layout** | Offline `tools/ci/wrappers_pack_validate.sh` + on-panel refuse unexpected top-level entries. |
+| **Signature** | Sidecar `${tarball}.sig` supported by `server/wrappers_sign.py` (`require_signature_or_env`). Live `wrappers_install.sh` is **digest-bound** today; unsigned escape hatch `KPAX_WRAPPERS_ALLOW_UNSIGNED=1` is for drills only. Prefer attaching `.sig` when Cosign/SK available; do not block digest-confirmed install if panel does not yet enforce `.sig`. |
+| **Backup** | Install writes `/var/backups/k-pax-ci/wrappers-pre-<UTC>.tgz` before replacing `/usr/local/lib/kpax-ci`. Recommended same window: `/kpax backup` + `CONFIRM: BACKUP`. |
+| **Rollback** | Re-stage previous `wrappers-pre-*.tgz` + `wrappers-install --digest <old>`; or re-run wrappers-update with `ref=` last-known-good. Does **not** roll back `panel.py`. |
+| **Sudoers** | Rewrites fixed `gha NOPASSWD: /usr/local/lib/kpax-ci/kpax-ci` only — never widens. |
+
+### Precomputed digest (informational — Actions is authoritative)
 
 | Field | Value |
 |-------|-------|
-| Branch / intended `ref=` | `modernization/continue-29-failclosed` → prefer merge SHA on `main` or explicit `ref=<sha>` |
-| Local Windows SHA-256 (informational) | `f7948417de4fba713e74c729f19148bf35c0e78bca89b8469f79e43fa12f264e` |
-| **Authoritative digest** | Printed by Actions job as `WRAPPERS_DIGEST=…` (Linux `tar`+`sha256sum`). Pass that value as `expected_digest=` |
+| Intended `ref=` | `main` @ `528089f` (or later tip that still contains this wrappers tree) |
+| Local Git-Bash pack SHA-256 | `ed41f1d0571b5c1652b835c5d8a8c8021e38bf1745997d23b446cb5b25164dbe` |
+| Validate | `bash tools/ci/_pack_wrappers_digest.sh` → `STATUS=OK` |
+| **Use at install** | Digest printed by the Wrappers update Actions job (`WRAPPERS_DIGEST=…`) |
 
-Always trust the Actions-printed digest, not the Windows local hash, when setting `expected_digest`.
+mtime/uid in `tar` can differ across machines — always prefer the Actions digest for `expected_digest=` / Issue `digest=`.
 
-## Install sequence (owner)
+## Owner confirm card (copy/paste)
 
-1. **Backup** (recommended same window): `/kpax backup` + `CONFIRM: BACKUP` (DB + configs). Wrappers-install also writes `/var/backups/k-pax-ci/wrappers-pre-*.tgz`.
-2. Dispatch wrappers-update:
-   - Issue: `/kpax wrappers-update ref=<sha> digest=<actions_digest> push_nodes=true` + `CONFIRM: WRAPPERS`
-   - Or Actions → **Wrappers update** → `confirm=WRAPPERS`, `ref=`, `expected_digest=`, `push_nodes=true`
-3. Phone-approve Environment **production**.
-4. Verify job: digest match, `wrappers-install` OK, smoke `diag` tail in workflow.
-5. Read-only proof: `/kpax analytics` (must show `update_fail_by_*` sections) and `/kpax route-audit target=de` (must show matching target).
+```text
+/kpax wrappers-update ref=528089f push_nodes=true
+CONFIRM: WRAPPERS
+```
 
-## Rollback
+Optional after Actions prints digest:
 
-- Prefer previous wrappers tarball under `/var/backups/k-pax-ci/wrappers-pre-*.tgz` re-staged + `wrappers-install --digest <old>`.
-- Or re-run wrappers-update with `ref=` pointing at last known-good commit on `main`.
-- Panel app rollback is **not** this workflow — use Deploy/Rollback separately if needed.
+```text
+/kpax wrappers-update ref=528089f digest=<WRAPPERS_DIGEST from job log> push_nodes=true
+CONFIRM: WRAPPERS
+```
+
+Then phone-approve Environment **production**.
+
+### After success (read-only proof)
+
+1. `/kpax analytics` — must print `update_fail_by_error_code` / `update_fail_by_code_and_error` (historical 22 slice + platforms). Label artifact **post-wrappers**, not “post-client-release”.
+2. `/kpax route-audit target=de` — matching target SoftProbe OK.
+3. `/kpax health` / `/kpax e2e` as needed.
 
 ## Explicit non-goals
 
 - No panel.py deploy in this step.
 - No tariff / Family / auth changes.
 - No node Reality key mutation.
+- No public client release.

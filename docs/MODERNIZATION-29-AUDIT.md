@@ -1,7 +1,7 @@
 # Modernization #29 — local regression / security audit
 
-**Branch:** `modernization/continue-29-failclosed` (from main tip incl. `c0a9d2e` / PR #74)  
-**Date:** 2026-11-29  
+**Branch / tip:** `main` @ **`528089f`** (PR #77 merged; Orbit #86 included)  
+**Date:** 2026-11-30  
 **Rollback:** client **v1.0.70** tags (`v1.0.70`, `v1.0.70-xplm`, `v1.0.70-windows`, `v1.0.70-xplm-windows`)
 
 Status scale (honest): **1–2** = strong in-tree + automated tests · **3–4** = implemented, device/staging gated · **5–6** = partial · **7** = owner/device/money only.
@@ -19,7 +19,7 @@ Status scale (honest): **1–2** = strong in-tree + automated tests · **3–4**
 | 7 | k6 isolated load | **2** | `tools/load/k6_localhost.js` + Python fallback; **measured** in `docs/monitoring/k6-localhost-results.md` (5 VU / 15s, p95 ~25 ms, checks 1.0, ~46 RPS). Production/staging panel not targeted. |
 | 8 | Backend decomposition | **3** | `privileged_ops.py`, `device_lifecycle.py`, payment `grant_invoice_outcome` double-grant test; prior captcha/payment/device/login modules. `panel.py` not big-bang rewired. Prod CONFIRM deploys = **7**. |
 | 9 | Ed25519 key lifecycle | **2** | `docs/ED25519-KEY-LIFECYCLE.md`; leak scan clean; rotate dry-run (pub only); `Ed25519DualRootVerifier`; `.gitignore` `*-ed25519-secrets*.json`. GH Secrets load/rotate = **7**. |
-| 10 | Final regression + security audit | **2** | This document + commands below. External auditor = **7** (owner). |
+| 10 | Final regression + security audit | **2** | Post-merge 2026-11-30: E2E+route-audit OK; SoftProbe soft-CC + K-Pax-only vault delete + WFP tunnel-exe verified in tree; commercial 14/2/110/299. External auditor = **7**. |
 
 ## Commands run
 

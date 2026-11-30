@@ -83,15 +83,20 @@ def main() -> None:
                 return v
         return ""
 
-    # Primary RU front (legacy E2E_FRONT_* aliases kept for older e2e scripts).
-    ru_host = req(ru, "self_domain", "host")
+    # Connect host must be the node IP (not shared self_domain) so RU ≠ RU2.
+    # SNI stays Reality/domain. Legacy E2E_FRONT_* aliases map to RU only.
+    ru_host = req(ru, "host")
     ru_sni = req(ru, "reality_sni", "self_domain", "host")
     ru_pbk = req(ru, "pbk")
     ru_sid = req(ru, "sid")
-    ru2_host = req(ru2, "self_domain", "host")
+    ru2_host = req(ru2, "host")
     ru2_sni = req(ru2, "reality_sni", "self_domain", "host")
     ru2_pbk = req(ru2, "pbk")
     ru2_sid = req(ru2, "sid")
+    if ru_host and ru2_host and ru_host == ru2_host:
+        print("STATUS=FAIL RU and RU2 host IPs identical")
+        conn.close()
+        raise SystemExit(1)
 
     lines = [
         f"E2E_PUBLIC_ID={PUBLIC_ID}",

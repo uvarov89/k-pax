@@ -67,6 +67,46 @@ bool isTrustedWindowsSetupBinaryUrl(Uri uri) {
   return _isTrustedGithubWindowsSetup(uri, brand);
 }
 
+/// GitHub sends valid release EXE downloads through its signed asset CDN.
+/// Reject the CDN as an *initial* update URL, but permit it after a
+/// brand-specific, trusted GitHub release URL in the redirect chain
+/// (parity with [isTrustedAndroidApkRedirectChain]).
+bool isTrustedWindowsSetupRedirectChain(
+  Uri requested,
+  Iterable<Uri> locations,
+) {
+  if (!isTrustedWindowsSetupUrl(requested)) return false;
+  final brand = AppBrand.current;
+  var previous = requested;
+  var githubReleaseSeen = _isTrustedGithubWindowsSetup(requested, brand);
+
+  for (final location in locations) {
+    final uri = previous.resolveUri(location);
+    if (uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.pathSegments.contains('..')) {
+      return false;
+    }
+    if (_isTrustedGithubWindowsSetup(uri, brand)) {
+      githubReleaseSeen = true;
+    } else if (uri.host == brand.host &&
+        uri.path == '/download/windows' &&
+        !githubReleaseSeen) {
+      // Brand's canonical download redirect.
+    } else if (githubReleaseSeen &&
+        ((uri.host == 'release-assets.githubusercontent.com' &&
+                uri.path.startsWith('/github-production-release-asset/')) ||
+            (uri.host == 'objects.githubusercontent.com' &&
+                uri.path.startsWith('/github-production-release-asset')))) {
+      // GitHub release asset CDN after a trusted release URL.
+    } else {
+      return false;
+    }
+    previous = uri;
+  }
+  return true;
+}
+
 enum WindowsUpdateStatus { newer, current, unavailable }
 
 class WindowsUpdateLookup {
@@ -153,10 +193,15 @@ class WindowsUpdateCheck {
         status: WindowsUpdateStatus.unavailable,
         failReason: 'update_check_timeout',
       );
-    } catch (_) {
+    } on HandshakeException {
       return const WindowsUpdateLookup(
         status: WindowsUpdateStatus.unavailable,
-        failReason: 'update_check',
+        failReason: 'update_check_tls',
+      );
+    } catch (error) {
+      return WindowsUpdateLookup(
+        status: WindowsUpdateStatus.unavailable,
+        failReason: 'update_check_${error.runtimeType}',
       );
     } finally {
       client.close(force: true);

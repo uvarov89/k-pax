@@ -58,4 +58,36 @@ void main() {
       isFalse,
     );
   });
+
+  test('allows GitHub release CDN after a trusted Windows setup URL', () {
+    const githubExe =
+        'https://github.com/uvarov89/k-pax/releases/download/v1.0.81-windows/K-Pax-Setup-1.0.81.exe';
+    const cdn =
+        'https://release-assets.githubusercontent.com/github-production-release-asset/1234/abcd?sp=r';
+
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse(githubExe),
+        [Uri.parse(cdn)],
+      ),
+      isTrue,
+    );
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse('https://k-pax.space/download/windows'),
+        [Uri.parse(githubExe), Uri.parse(cdn)],
+      ),
+      isTrue,
+    );
+    // CDN alone is not a trusted initial URL / binary host.
+    expect(isTrustedWindowsSetupUrl(Uri.parse(cdn)), isFalse);
+    expect(isTrustedWindowsSetupBinaryUrl(Uri.parse(cdn)), isFalse);
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse(githubExe),
+        [Uri.parse('https://evil.example/github-production-release-asset/1/2')],
+      ),
+      isFalse,
+    );
+  });
 }

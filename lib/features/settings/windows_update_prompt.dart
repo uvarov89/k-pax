@@ -37,11 +37,12 @@ Future<_SetupDownloadResult> _downloadSetup(Uri url) async {
         failReason: 'update_download_http_${response.statusCode}',
       );
     }
-    var finalUri = url;
-    for (final hop in response.redirects) {
-      finalUri = finalUri.resolveUri(hop.location);
-    }
-    if (!isTrustedWindowsSetupBinaryUrl(finalUri)) {
+    // GitHub → release-assets.githubusercontent.com must be allowed (Android
+    // already uses a redirect-chain check; final-host-only rejected CDN hops).
+    if (!isTrustedWindowsSetupRedirectChain(
+      url,
+      response.redirects.map((hop) => hop.location),
+    )) {
       return const _SetupDownloadResult(failReason: 'update_download_untrusted');
     }
     final sink = file.openWrite();
@@ -56,8 +57,13 @@ Future<_SetupDownloadResult> _downloadSetup(Uri url) async {
     return const _SetupDownloadResult(failReason: 'update_download_network');
   } on TimeoutException {
     return const _SetupDownloadResult(failReason: 'update_download_timeout');
-  } catch (_) {
-    return const _SetupDownloadResult(failReason: 'update_download');
+  } on HandshakeException {
+    return const _SetupDownloadResult(failReason: 'update_download_tls');
+  } catch (error) {
+    // Type only — no URLs/tokens in diagnostics.
+    return _SetupDownloadResult(
+      failReason: 'update_download_${error.runtimeType}',
+    );
   } finally {
     client.close(force: true);
   }

@@ -181,10 +181,15 @@ class AndroidUpdateCheck {
         status: AndroidUpdateStatus.unavailable,
         failReason: 'update_check_http_error',
       );
-    } catch (_) {
+    } on HandshakeException {
       return const AndroidUpdateLookup(
         status: AndroidUpdateStatus.unavailable,
-        failReason: 'update_check',
+        failReason: 'update_check_tls',
+      );
+    } catch (error) {
+      return AndroidUpdateLookup(
+        status: AndroidUpdateStatus.unavailable,
+        failReason: 'update_check_${error.runtimeType}',
       );
     } finally {
       client.close(force: true);

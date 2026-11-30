@@ -1,7 +1,6 @@
 # Wrappers-update ready pack (Roadmap 29 / post PR #77)
 
-**Do not run until owner posts `CONFIRM: WRAPPERS` and approves Environment `production`.**  
-Panel `deploy` is a **separate** later stage. Extended `update_fail` / connect analytics need this install first.
+**Status 2026-11-30:** tip wrappers installed (`6dce21f`, digest-bound + `sha256` sidecar + `wrappers-pre-*` backup). Post-checks: health OK, E2E `RU_RU2_DISTINGUISHED=OK`, analytics OK. Panel `deploy` remains a **separate** later stage.
 
 ## What changes on install
 

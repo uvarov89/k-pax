@@ -7,7 +7,8 @@ Statuses: `VERIFIED` / `PARTIAL` / `FAILED` / `NOT TESTED`.
 | 1 | Issues gateway + run URL | VERIFIED | [#12](https://github.com/uvarov89/k-pax/issues/12) → [46034378616](https://github.com/uvarov89/k-pax/actions/runs/46034378616) |
 | 2 | Diagnostics | VERIFIED | [46034295380](https://github.com/uvarov89/k-pax/actions/runs/46034295380) |
 | 3 | CI-E2E account | VERIFIED | dedicated user + env; maintain via `e2e-maintain.yml` |
-| 4 | SoftProbe map (read-only e2e) | VERIFIED | DE/FI/PL direct+RU+RU2 OK (panel `route-ops audit` 2026-11-29); **re-verified post #77+#86** 2026-11-30 E2E [46347221133](https://github.com/uvarov89/k-pax/actions/runs/46347221133) `STATUS=OK` `PL_PATH=OK` + route-audit de/fi/pl OK |
+| 4 | SoftProbe map (read-only e2e) | VERIFIED | DE/FI/PL direct+RU+RU2 OK; **post-deploy #92/#93** 2026-11-30 E2E [46380756125](https://github.com/uvarov89/k-pax/actions/runs/46380756125) `STATUS=OK` `PL_PATH=OK` `RU_RU2_DISTINGUISHED=OK` SoftProbe 9/9 + route-audit de/fi/pl OK |
+| 33 | Post-deploy audit both brands (#92/#93) | VERIFIED | Health [46380749240](https://github.com/uvarov89/k-pax/actions/runs/46380749240) all hosts OK; pins 2.0.2/1.0.85 asset CDN 200; login+signup both brands; invalid `/s/` → 403; commercial 14/2/110/299; analytics [46380786905](https://github.com/uvarov89/k-pax/actions/runs/46380786905) (legacy `update_fail` empty codes on pre-1.0.85 clients) |
 | 5 | PL RCA + repair | VERIFIED | DNS→1.1.1.1; shared UUID restored DE→PL via route-ops; see EMERGENCY-OPS |
 | 6 | Encrypted backup + integrity | VERIFIED | [46124869589](https://github.com/uvarov89/k-pax/actions/runs/46124869589) |
 | 7 | Isolated restore drill | VERIFIED | [46124873224](https://github.com/uvarov89/k-pax/actions/runs/46124873224) |

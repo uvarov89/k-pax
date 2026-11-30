@@ -117,19 +117,25 @@ Future<_ProbeRound> _raceProbes(
   return done.future;
 }
 
-/// SoftProbe forced through loopback mixed inbound, then Clash counters.
+/// SoftProbe (egress IP) then Clash counters.
 ///
-/// Under Windows WFP the UI process has **no** clearnet permit — SoftProbe
-/// must use [kSoftProbeProxyPort] so the request exits via the VPN outbound.
-/// If Clash API is unreachable (Android VPN-process isolation), the proxied
-/// egress IP proof still gates connect; Clash is an extra confidence bit.
+/// Default SoftProbe uses the system/TUN path (1.0.84 semantics). Forcing
+/// every probe through `127.0.0.1:[kSoftProbeProxyPort]` broke Android connect:
+/// the mixed inbound lives in the VPN process netns, so the UI process cannot
+/// reach it (same isolation that already makes Clash API optional on Android).
+///
+/// Set [requireLocalMixedProxy] when Windows WFP kill-switch is armed — the UI
+/// then has no clearnet permit and must exit via loopback mixed → sing-box.
+/// If Clash API is unreachable, IP-bound SoftProbe still gates Connected.
 Future<EgressProbeResult> verifyTunnelConnectivityViaProxy({
   required String clashSecret,
   TunnelProbe? probe,
   int clashProofAttempts = 3,
+  bool requireLocalMixedProxy = false,
 }) async {
   final egress = await verifyTunnelConnectivity(
-    probe: probe ?? _probeHttpsViaLocalMixedProxy,
+    probe: probe ??
+        (requireLocalMixedProxy ? _probeHttpsViaLocalMixedProxy : null),
   );
   Object? lastError;
   for (var attempt = 0; attempt < clashProofAttempts; attempt++) {
@@ -153,7 +159,7 @@ Future<EgressProbeResult> verifyTunnelConnectivityViaProxy({
       final message = error.message;
       if (message.contains('Clash API недоступен') ||
           message.contains('Clash secret отсутствует')) {
-        // Proxied SoftProbe already forced tunnel path; Clash is best-effort.
+        // SoftProbe IP proof already accepted; Clash unreachable = best-effort.
         return egress;
       }
       lastError = error;

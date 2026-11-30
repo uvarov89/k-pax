@@ -13,6 +13,7 @@ import 'package:pulse_vpn/core/services/tunnel_config.dart';
 import 'package:pulse_vpn/core/services/tunnel_connectivity.dart';
 import 'package:pulse_vpn/core/services/vpn_service.dart';
 import 'package:pulse_vpn/core/services/windows_platform.dart';
+import 'package:pulse_vpn/core/services/windows_wfp_kill_switch.dart';
 
 /// Windows tunnel: sing-box.exe beside the app, with wintun.dll.
 class WindowsSingboxVpnService implements VpnService, TunnelConnectivityVerifier {
@@ -336,12 +337,18 @@ class WindowsSingboxVpnService implements VpnService, TunnelConnectivityVerifier
   }
 
   @override
-  Future<EgressProbeResult> verifyConnectivity() {
+  Future<EgressProbeResult> verifyConnectivity() async {
     final secret = _clashSecret;
     if (secret == null || secret.isEmpty) {
       return verifyTunnelConnectivity();
     }
-    return verifyTunnelConnectivityViaProxy(clashSecret: secret);
+    // WFP-armed UI has no clearnet; SoftProbe must use loopback mixed inbound.
+    // Default (kill switch off) keeps TUN SoftProbe like 1.0.84 / Android.
+    final wfpArmed = await WindowsWfpKillSwitch().isActive();
+    return verifyTunnelConnectivityViaProxy(
+      clashSecret: secret,
+      requireLocalMixedProxy: wfpArmed,
+    );
   }
 
   @override

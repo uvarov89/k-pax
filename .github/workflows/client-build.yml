@@ -64,10 +64,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ inputs.signed_android }}" == "true" ]]; then
-            flutter build apk --release --flavor kpaxDirect --dart-define=BRAND=kpax
+            flutter build apk --release --flavor kpaxDirect --dart-define=BRAND=kpax --build-name=2.0.3 --build-number=203
             flutter build apk --release --flavor xplmDirect --dart-define=BRAND=xplm
           else
-            flutter build apk --debug --flavor kpaxDirect --dart-define=BRAND=kpax
+            flutter build apk --debug --flavor kpaxDirect --dart-define=BRAND=kpax --build-name=2.0.3 --build-number=203
             flutter build apk --debug --flavor xplmDirect --dart-define=BRAND=xplm
           fi
           ls -la build/app/outputs/flutter-apk/
@@ -112,7 +112,7 @@ jobs:
         shell: pwsh
         run: |
           $env:APP_BRAND = 'kpax'
-          flutter build windows --release --dart-define=BRAND=kpax
+          flutter build windows --release --dart-define=BRAND=kpax --build-name=2.0.3 --build-number=203
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path 'build/windows/x64/runner/Release/KPax.exe')) { throw 'Missing KPax.exe' }
           New-Item -ItemType Directory -Force artifacts | Out-Null

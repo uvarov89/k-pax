@@ -520,7 +520,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
       _Title(widget.data.english ? 'Servers' : 'Серверы'),
       const SizedBox(height: 8),
       const Text(
-        'Выберите подключение',
+        'Выбор маршрута',
         style: TextStyle(color: KpaxSpaceTokens.secondary, fontSize: 15),
       ),
       const SizedBox(height: 26),
@@ -548,7 +548,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
           subtitle: location.subtitle,
           trailing: Icon(
             widget.data.selectedLocationId == location.id
-                ? Icons.check_circle
+                ? Icons.radio_button_checked
                 : Icons.radio_button_unchecked,
             color: widget.data.selectedLocationId == location.id
                 ? KpaxSpaceTokens.accent
@@ -608,7 +608,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
           ),
           child: const Icon(Icons.person_outline, size: 32),
         ),
-        title: widget.data.profileLabel,
+        title: widget.data.english ? 'Sign-in and subscriptions' : 'Вход и подписки',
         subtitle: widget.data.profileSubtitle,
         onTap: widget.actions.onProfile,
         trailing: const SizedBox.shrink(),
@@ -1202,10 +1202,10 @@ class KpaxSpaceFlag extends StatelessWidget {
       _ => null,
     };
     if (code.toUpperCase() == 'FI') {
-      return ClipOval(
+      return ClipRRect(borderRadius: BorderRadius.circular(4),
         child: SizedBox(
           width: 28,
-          height: 28,
+          height: 20,
           child: Stack(
             children: [
               const Positioned.fill(
@@ -1219,7 +1219,7 @@ class KpaxSpaceFlag extends StatelessWidget {
                 child: const ColoredBox(color: Color(0xFF28589F)),
               ),
               Positioned(
-                top: 11,
+                top: 8,
                 left: 0,
                 right: 0,
                 height: 5,
@@ -1239,10 +1239,10 @@ class KpaxSpaceFlag extends StatelessWidget {
         style: const TextStyle(fontSize: 24),
       );
     }
-    return ClipOval(
+    return ClipRRect(borderRadius: BorderRadius.circular(4),
       child: SizedBox(
         width: 28,
-        height: 28,
+        height: 20,
         child: Column(
           children: [
             for (final color in colors)

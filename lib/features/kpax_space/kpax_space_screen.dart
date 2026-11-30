@@ -18,7 +18,6 @@ import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/settings/about_screen.dart';
 import 'package:pulse_vpn/features/settings/settings_screen.dart';
-import 'package:pulse_vpn/features/locations/country_picker_screen.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_home_details.dart';
 import 'package:pulse_vpn/features/settings/app_update_prompt.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
@@ -667,8 +666,8 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       notifications: controller.appSettings.notificationsEnabled,
       language: language,
       english: !controller.strings.isRu,
-      statusLabel: controller.statusLine,
-      primaryLabel: controller.isBusy
+      statusLabel: controller.strings.isRu ? '' : controller.statusLine,
+      primaryLabel: controller.strings.isRu ? '' : controller.isBusy
           ? controller.strings.cancel
           : controller.isConnected
           ? controller.strings.disconnect
@@ -709,8 +708,6 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     final child = KpaxSpaceUi(
       data: data,
       actions: actions,
-      accountBuilder: (_) => const AccountScreen(embeddedInShell: true),
-      serversBuilder: (_) => const CountryPickerScreen(embeddedInShell: true),
       homeDetails: KpaxSpaceHomeDetails(onAccount: _openAccountDetails),
       onOpenSettings: () => Navigator.of(
         context,

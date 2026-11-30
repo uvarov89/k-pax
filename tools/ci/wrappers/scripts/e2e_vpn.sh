@@ -171,6 +171,53 @@ RU2_SNI="${E2E_RU2_SNI:-}"
 RU2_PBK="${E2E_RU2_PBK:-}"
 RU2_SID="${E2E_RU2_SID:-}"
 
+# Read-only fill from panel config when ci-e2e.env predates RU2 fields
+# (avoids collapsing into RU; does not write the env file).
+fill_front_from_cfg() {
+  local nid="$1"
+  python3 - "$nid" <<'PY'
+import json, sys
+from pathlib import Path
+nid = sys.argv[1]
+cfg = json.loads(Path("/etc/k-pax/config.json").read_text(encoding="utf-8"))
+node = next((n for n in (cfg.get("nodes") or []) if n.get("id") == nid), {}) or {}
+def pick(*keys):
+    for k in keys:
+        v = str(node.get(k) or "").strip()
+        if v:
+            return v
+    return ""
+host = pick("self_domain", "host")
+sni = pick("reality_sni", "self_domain", "host")
+pbk = pick("pbk")
+sid = pick("sid")
+print(host)
+print(sni)
+print(pbk)
+print(sid)
+PY
+}
+
+if [[ -z "$RU2_HOST" || -z "$RU2_SNI" || -z "$RU2_PBK" || -z "$RU2_SID" ]]; then
+  mapfile -t _ru2 < <(fill_front_from_cfg ru2 2>/dev/null || true)
+  if ((${#_ru2[@]} >= 4)); then
+    RU2_HOST="${RU2_HOST:-${_ru2[0]}}"
+    RU2_SNI="${RU2_SNI:-${_ru2[1]}}"
+    RU2_PBK="${RU2_PBK:-${_ru2[2]}}"
+    RU2_SID="${RU2_SID:-${_ru2[3]}}"
+    echo "e2e filled RU2 Reality from config.json (read-only; re-run ensure-e2e-env to persist)"
+  fi
+fi
+if [[ -z "$RU_HOST" || -z "$RU_SNI" || -z "$RU_PBK" || -z "$RU_SID" ]]; then
+  mapfile -t _ru < <(fill_front_from_cfg ru 2>/dev/null || true)
+  if ((${#_ru[@]} >= 4)); then
+    RU_HOST="${RU_HOST:-${_ru[0]}}"
+    RU_SNI="${RU_SNI:-${_ru[1]}}"
+    RU_PBK="${RU_PBK:-${_ru[2]}}"
+    RU_SID="${RU_SID:-${_ru[3]}}"
+  fi
+fi
+
 if [[ -z "$RU_HOST" || -z "$RU_SNI" || -z "$RU_PBK" || -z "$RU_SID" ]]; then
   echo "TOOL_FAIL RU front Reality params missing"
   TOOL_FAIL=1

@@ -51,32 +51,35 @@ PORT = 8787
 TRIAL_DAYS = 14
 REFERRAL_DAYS = 15
 HAPP_PROVIDER_ID = "07f8ajp6"
-WINDOWS_APP_VERSION = "2.0.1"
+# Updater pins for #92 (GitHub CDN redirect trust). Deploy panel ONLY after
+# matching GitHub Release assets exist (see docs/RELEASE-READY-92-93.md).
+WINDOWS_APP_VERSION = "2.0.2"
 # Public site links stay on k-pax.space; GitHub assets are for redirects + updater JSON.
 WINDOWS_APP_URL = "https://k-pax.space/download/windows"
 WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.1-windows/K-Pax-Setup-2.0.1.exe"
+    "v2.0.2-windows/K-Pax-Setup-2.0.2.exe"
 )
-# Forward fix after 1.0.79–1.0.83 SoftProbe regression (telemetry 2026-11-27).
-ANDROID_APP_VERSION = "1.0.84"
+# Android stays on 1.0.x track for sideload continuity with ≤1.0.84 clients.
+ANDROID_APP_VERSION = "1.0.85"
 ANDROID_APP_URL = "https://k-pax.space/download/android"
 ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.84/K-Pax-1.0.84.apk"
+    "v1.0.85/K-Pax-1.0.85.apk"
 )
-XPLM_ANDROID_APP_VERSION = "1.0.84"
+XPLM_ANDROID_APP_VERSION = "1.0.85"
 # Public download links stay on x-plm.online (no github.com/.../k-pax in UI).
 XPLM_ANDROID_APP_URL = "https://x-plm.online/download/android"
 XPLM_ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.84-xplm/X-Plm-1.0.84.apk"
+    "v1.0.85-xplm/X-Plm-1.0.85.apk"
 )
-XPLM_WINDOWS_APP_VERSION = "1.0.81"
+# Same Orbit line as K-Pax Windows (pubspec 2.0.2); sideload users on 1.0.81 still upgrade.
+XPLM_WINDOWS_APP_VERSION = "2.0.2"
 XPLM_WINDOWS_APP_URL = "https://x-plm.online/download/windows"
 XPLM_WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.81-xplm-windows/X-Plm-Setup-1.0.81.exe"
+    "v2.0.2-xplm-windows/X-Plm-Setup-2.0.2.exe"
 )
 GRPC_PORT = 8443
 GRPC_SERVICE = "kpax"

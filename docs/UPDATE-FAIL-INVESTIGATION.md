@@ -31,6 +31,7 @@ Evidence from live endpoints + panel analytics (7d). No panel deploy performed.
 
 ## Actions
 
-- Client fix: Windows redirect-chain parity with Android (this change set).
-- Panel tip 2.0.1 vs live 1.0.81: separate owner `CONFIRM` deploy when ready.
+- Client fix: Windows redirect-chain parity with Android (#92 on main).
+- Release prep: Android **1.0.85** / Windows K-Pax **2.0.2** / X-Plm Win **1.0.82** — see `docs/RELEASE-READY-92-93.md` (assets + CONFIRM before panel retarget).
+- Panel #93 (IP OTP caps) ships with same deploy after assets exist.
 - Public client release needed before finer `error_code` dominates analytics.

@@ -65,5 +65,36 @@ class LoginProofTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT consumed_at FROM app_login").fetchone()[0], 1001)
         db.close()
 
+    def test_ip_issue_cap(self):
+        ip = auth.hash_ip("203.0.113.9")
+        for i in range(auth.IP_ISSUE_LIMIT):
+            auth.issue(self.db, "kpax", 100 + i, "hash", 1000, ip_hash=ip)
+        with self.assertRaises(auth.LoginRateLimited):
+            auth.issue(self.db, "kpax", 999, "hash", 1001, ip_hash=ip)
+        # Other IP still allowed.
+        auth.issue(self.db, "kpax", 1000, "hash", 1001, ip_hash=auth.hash_ip("198.51.100.1"))
+
+    def test_ip_attempt_cap(self):
+        ip = auth.hash_ip("203.0.113.10")
+        # Spread wrong guesses across sessions so session/account caps don't trip first.
+        for i in range(8):
+            session, _ = auth.issue(
+                self.db, "kpax", 50 + i, "correct", 1000, ip_hash=auth.hash_ip("198.51.100.2")
+            )
+            for _ in range(5):
+                self.assertEqual(
+                    auth.verify_code(
+                        self.db, "kpax", session, "wrong", 1001, ip_hash=ip
+                    ),
+                    "invalid",
+                )
+        session, _ = auth.issue(
+            self.db, "kpax", 200, "correct", 1001, ip_hash=auth.hash_ip("198.51.100.3")
+        )
+        self.assertEqual(
+            auth.verify_code(self.db, "kpax", session, "correct", 1002, ip_hash=ip),
+            "limited",
+        )
+
 if __name__ == "__main__":
     unittest.main()

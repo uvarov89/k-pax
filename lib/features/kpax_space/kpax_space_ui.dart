@@ -654,9 +654,9 @@ class _Title extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     text,
     style: const TextStyle(
-      fontSize: 30,
-      height: 1.25,
-      fontWeight: FontWeight.w700,
+      fontSize: 28,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
       letterSpacing: -.8,
     ),
   );
@@ -707,7 +707,7 @@ class KpaxSpaceRow extends StatelessWidget {
             if (leading != null || icon != null) ...[
               leading ??
                   Icon(icon, size: 26, color: KpaxSpaceTokens.foreground),
-              const SizedBox(width: 16),
+              const SizedBox(width: 10),
             ],
             Expanded(
               child: Column(
@@ -716,24 +716,24 @@ class KpaxSpaceRow extends StatelessWidget {
                   Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      height: 1.4,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      height: 1.5,
                     ),
                   ),
                   if (subtitle.isNotEmpty)
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 11,
                         color: KpaxSpaceTokens.secondary,
-                        height: 1.5,
+                        height: 1.7,
                       ),
                     ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             trailing ?? const Text('↗', style: TextStyle(fontSize: 19, color: KpaxSpaceTokens.secondary)),
           ],
         ),

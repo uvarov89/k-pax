@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
-import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
-import 'package:pulse_vpn/features/connection/widgets/pro_settings_sheet.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 
 /// Live subscription notices and session information retained from HomeScreen.
@@ -104,14 +102,6 @@ class KpaxSpaceHomeDetails extends StatelessWidget {
             ],
           ),
         ],
-        TextButton.icon(
-          onPressed: () async {
-            await c.setUserMode(AppUserMode.pro);
-            if (context.mounted) await showProSettingsSheet(context);
-          },
-          icon: const Icon(Icons.tune_outlined, size: 18),
-          label: Text(s.openProSettings),
-        ),
       ],
     );
   }

@@ -196,6 +196,8 @@ class KpaxSpaceActions {
     required this.onRefreshLocations,
     this.onRenew,
     this.onProfile,
+    this.onTraffic,
+    this.onNetwork,
     this.onDevices,
     this.onInvite,
     this.onSupport,
@@ -209,6 +211,7 @@ class KpaxSpaceActions {
   });
   final VoidCallback onPrimary, onRefreshLocations;
   final ValueChanged<String> onSelectLocation;
+  final VoidCallback? onTraffic, onNetwork;
   final VoidCallback? onRenew,
       onProfile,
       onDevices,
@@ -478,32 +481,13 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
                       onTap: () => setState(() => tab = KpaxSpaceTab.servers),
                     ),
                     const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              widget.data.subscriptionLabel,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: KpaxSpaceTokens.foreground,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: widget.actions.onRenew,
-                            child: Text(
-                              widget.data.english ? 'Renew ↗' : 'Продлить ↗',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: KpaxSpaceTokens.accent,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    KpaxSpaceRow(title: widget.data.subscriptionLabel,
+                      subtitle: widget.data.english ? 'Details in your account' : 'Срок и условия — в аккаунте',
+                      onTap: () => setState(() => tab = KpaxSpaceTab.account)),
+                    const Divider(height: 1),
+                    KpaxSpaceRow(title: widget.data.english ? 'Connection settings' : 'Параметры соединения',
+                      subtitle: widget.data.english ? 'Protocol · DNS · protection' : 'Протокол · DNS · защита',
+                      onTap: widget.actions.onNetwork),
                   ],
                 ),
               ],
@@ -561,125 +545,40 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
         ),
       ],
       const Divider(height: 1),
-      const SizedBox(height: 35),
-      if (widget.data.locations.isNotEmpty &&
-          widget.data.locationsError.isNotEmpty)
-        Text(
-          widget.data.locationsError,
-          style: const TextStyle(color: KpaxSpaceTokens.error, fontSize: 13),
-        ),
-      const Text(
-        'Список обновляется вместе с подпиской',
-        style: TextStyle(color: KpaxSpaceTokens.secondary, fontSize: 12),
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton(
-          onPressed: widget.data.refreshing
-              ? null
-              : widget.actions.onRefreshLocations,
-          child: widget.data.refreshing
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 1.5),
-                )
-              : const Text(
-                  'Обновить список',
-                  style: TextStyle(color: KpaxSpaceTokens.accent, fontSize: 14),
-                ),
-        ),
-      ),
+      if (widget.data.locations.isNotEmpty && widget.data.locationsError.isNotEmpty)
+        Text(widget.data.locationsError, style: const TextStyle(color: KpaxSpaceTokens.error)),
+      const SizedBox(height: 10),
+      KpaxSpaceButton(label: widget.data.refreshing ? '…' : (widget.data.english ? 'Refresh list' : 'Обновить список'),
+        onPressed: widget.data.refreshing ? null : widget.actions.onRefreshLocations),
     ],
   );
 
-  Widget _account() => ListView(
-    padding: EdgeInsets.fromLTRB(pad, 22, pad, 28),
-    children: [
-      _Title(widget.data.english ? 'Account' : 'Аккаунт'),
-      const SizedBox(height: 25),
-      KpaxSpaceRow(
-        leading: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            border: Border.all(color: KpaxSpaceTokens.secondary),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.person_outline, size: 32),
-        ),
-        title: widget.data.english ? 'Sign-in and subscriptions' : 'Вход и подписки',
-        subtitle: widget.data.profileSubtitle,
-        onTap: widget.actions.onProfile,
-        trailing: const SizedBox.shrink(),
-      ),
-      const SizedBox(height: 16),
-      const Divider(height: 1),
-      const SizedBox(height: 20),
-      Text(
-        widget.data.subscriptionLabel,
-        style: const TextStyle(
-          fontSize: 23,
-          fontWeight: FontWeight.w600,
-          height: 1.3,
-        ),
-      ),
-      if (widget.data.priceLabel.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            widget.data.priceLabel,
-            style: const TextStyle(fontSize: 16),
-          ),
-        ),
-      if (widget.data.subscriptionDetail.isNotEmpty)
-        Text(
-          widget.data.subscriptionDetail,
-          style: const TextStyle(
-            fontSize: 13,
-            color: KpaxSpaceTokens.secondary,
-          ),
-        ),
-      const SizedBox(height: 18),
-      KpaxSpaceButton(
-        label: widget.data.signedIn ? 'Продлить доступ ↗' : 'Войти',
-        onPressed: widget.data.signedIn
-            ? widget.actions.onRenew
-            : widget.actions.onProfile,
-      ),
-      const SizedBox(height: 22),
-      const Divider(height: 1),
-      if (widget.data.signedIn) ...[
-        KpaxSpaceRow(
-          icon: Icons.devices_outlined,
-          title: 'Устройства',
-          onTap: widget.actions.onDevices,
-        ),
+  Widget _account() {
+    String tr(String ru, String en) => widget.data.english ? en : ru;
+    final actions = widget.actions;
+    final rows = <(String, String, VoidCallback?)>[
+      (tr('Вход и подписки','Sign-in and subscriptions'), tr('Почта · Telegram · ссылка подписки','Email · Telegram · subscription link'), actions.onProfile),
+      (tr('Устройства','Devices'), tr('Управление активными устройствами','Manage active devices'), actions.onDevices),
+      (tr('Продлить подписку','Renew subscription'), tr('Тариф K-Pax','K-Pax plan'), actions.onRenew),
+      (tr('Пригласить друга','Invite a friend'), tr('Реферальная ссылка','Referral link'), actions.onInvite),
+      (tr('Статистика','Statistics'), tr('Сессия и объём трафика','Session and traffic'), actions.onTraffic),
+      (tr('Поддержка','Support'), tr('Связаться с поддержкой','Contact support'), actions.onSupport),
+      (tr('Настройки','Settings'), tr('Параметры приложения','Application preferences'), widget.onOpenSettings ?? () => setState(() => settings = true)),
+    ];
+    return ListView(padding: EdgeInsets.fromLTRB(pad, 12, pad, 24), children: [
+      _Title(tr('Аккаунт','Account')),
+      Text(tr('Доступ и управление','Access and management'), style: const TextStyle(color: KpaxSpaceTokens.secondary, fontSize: 13)),
+      const SizedBox(height: 44),
+      const Text('K-Pax',style: TextStyle(fontSize: 40, fontWeight: FontWeight.w500, letterSpacing: -1)),
+      Text(tr('Ваш аккаунт','Your account'), style: const TextStyle(color: KpaxSpaceTokens.secondary)),
+      const SizedBox(height: 24),
+      for (final row in rows) ...[
         const Divider(height: 1),
-        KpaxSpaceRow(
-          icon: Icons.person_add_alt_outlined,
-          title: 'Пригласить друга',
-          onTap: widget.actions.onInvite,
-        ),
-        const Divider(height: 1),
+        KpaxSpaceRow(title: row.$1, subtitle: row.$2, onTap: row.$3),
       ],
-      KpaxSpaceRow(
-        icon: Icons.headset_mic_outlined,
-        title: 'Поддержка',
-        onTap: widget.actions.onSupport,
-      ),
-      const Divider(height: 1),
-      const SizedBox(height: 16),
-      if (widget.data.signedIn)
-        TextButton(
-          onPressed: widget.actions.onLogout,
-          child: const Text(
-            'Выйти',
-            style: TextStyle(color: KpaxSpaceTokens.accent),
-          ),
-        ),
-    ],
-  );
+      if (widget.data.signedIn) KpaxSpaceButton(label: tr('Выйти из аккаунта','Sign out'), onPressed: actions.onLogout),
+    ]);
+  }
 
   Widget _settings() => ListView(
     padding: EdgeInsets.fromLTRB(pad, 30, pad, 25),
@@ -800,9 +699,9 @@ class KpaxSpaceRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
+      constraints: const BoxConstraints(minHeight: 62),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 15),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
             if (leading != null || icon != null) ...[
@@ -835,7 +734,7 @@ class KpaxSpaceRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            trailing ?? const Icon(Icons.chevron_right, size: 22),
+            trailing ?? const Text('↗', style: TextStyle(fontSize: 19, color: KpaxSpaceTokens.secondary)),
           ],
         ),
       ),
@@ -859,7 +758,7 @@ class KpaxSpaceButton extends StatelessWidget {
         backgroundColor: KpaxSpaceTokens.foreground,
         disabledBackgroundColor: const Color(0xFF434B52),
         disabledForegroundColor: KpaxSpaceTokens.secondary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       child: Text(
         label,

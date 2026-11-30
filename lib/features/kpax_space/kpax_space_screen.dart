@@ -1,3 +1,4 @@
+import 'package:pulse_vpn/features/connection/widgets/pro_settings_sheet.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -685,6 +686,18 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       onRenew: () =>
           openPaywall(context, fromExpired: phase == KpaxSpacePhase.expired),
       onProfile: _openAccountDetails,
+      onNetwork: () async {
+        await controller.setUserMode(AppUserMode.pro);
+        if (mounted) await showProSettingsSheet(context);
+      },
+      onTraffic: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (context) => Consumer<VpnController>(builder: (context, c, _) =>
+          Scaffold(appBar: AppBar(title: Text(c.strings.isRu ? 'Статистика' : 'Statistics')),
+            body: ListView(padding: const EdgeInsets.all(24), children: [
+              Text(c.sessionLabel, style: const TextStyle(fontSize: 40)),
+              const Divider(), Text(c.trafficStatsLabel),
+            ]))),
+      )),
       onDevices: signedIn
           ? () => _openDevices(controller)
           : _openAccountDetails,

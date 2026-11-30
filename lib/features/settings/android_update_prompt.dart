@@ -82,10 +82,12 @@ Future<_ApkDownloadResult> _downloadApk(Uri url) async {
     return const _ApkDownloadResult(failReason: 'update_download_network');
   } on TimeoutException {
     return const _ApkDownloadResult(failReason: 'update_download_timeout');
+  } on HandshakeException {
+    return const _ApkDownloadResult(failReason: 'update_download_tls');
   } catch (error) {
-    // No subscription URLs, tokens, cookies or response bodies in diagnostics.
+    // Type only — no URLs/tokens in diagnostics.
     debugPrint('Android update download failed: ${error.runtimeType}');
-    return const _ApkDownloadResult(failReason: 'update_download');
+    return _ApkDownloadResult(failReason: 'update_download_${error.runtimeType}');
   } finally {
     client.close(force: true);
   }

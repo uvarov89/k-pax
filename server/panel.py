@@ -51,21 +51,21 @@ PORT = 8787
 TRIAL_DAYS = 14
 REFERRAL_DAYS = 15
 HAPP_PROVIDER_ID = "07f8ajp6"
-# Updater pins for #92 (GitHub CDN redirect trust). Deploy panel ONLY after
-# matching GitHub Release assets exist (see docs/RELEASE-READY-92-93.md).
-WINDOWS_APP_VERSION = "2.0.2"
+# Updater pins for K-Pax 2.0.3 (19-screen space shell). Deploy panel ONLY after
+# matching GitHub Release assets exist.
+WINDOWS_APP_VERSION = "2.0.3"
 # Public site links stay on k-pax.space; GitHub assets are for redirects + updater JSON.
 WINDOWS_APP_URL = "https://k-pax.space/download/windows"
 WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.2-windows/K-Pax-Setup-2.0.2.exe"
+    "v2.0.3-windows/K-Pax-Setup-2.0.3.exe"
 )
-# Android stays on 1.0.x track for sideload continuity with ≤1.0.84 clients.
-ANDROID_APP_VERSION = "1.0.85"
+# K-Pax Android joins the 2.0.x Orbit line (was 1.0.85 sideload track).
+ANDROID_APP_VERSION = "2.0.3"
 ANDROID_APP_URL = "https://k-pax.space/download/android"
 ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v1.0.85/K-Pax-1.0.85.apk"
+    "v2.0.3/K-Pax-2.0.3.apk"
 )
 XPLM_ANDROID_APP_VERSION = "1.0.85"
 # Public download links stay on x-plm.online (no github.com/.../k-pax in UI).

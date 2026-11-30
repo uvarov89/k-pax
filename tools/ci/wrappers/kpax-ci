@@ -55,6 +55,14 @@ case "$CMD" in
     exec bash "$SCRIPTS/backup.sh"
     ;;
   analytics)
+    # Bound lookback days only (default handled in script). Refuse junk argv.
+    if [[ $# -gt 1 ]]; then
+      echo "STATUS=FAIL analytics accepts at most one integer days arg"
+      exit 2
+    fi
+    if [[ $# -eq 1 ]]; then
+      [[ "$1" =~ ^[0-9]+$ ]] || { echo "STATUS=FAIL analytics days must be integer"; exit 2; }
+    fi
     exec python3 "$SCRIPTS/analytics.py" "$@"
     ;;
   list-backups)

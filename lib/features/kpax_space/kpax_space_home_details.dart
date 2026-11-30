@@ -54,25 +54,7 @@ class KpaxSpaceHomeDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (c.isConnected) ...[
-          Text(
-            c.sessionLabel,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: KpaxSpaceTokens.secondary,
-              fontSize: 13,
-            ),
-          ),
-          Text(
-            c.trafficStatsLabel,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: KpaxSpaceTokens.secondary,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
+        // Session/traffic live in the HTML `session` block — avoid duplicating here.
         if (notice != null) ...[
           const Divider(height: 1),
           Padding(

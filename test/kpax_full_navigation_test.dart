@@ -55,6 +55,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Все параметры на своих местах'), findsOneWidget);
     expect(find.text('ПОДКЛЮЧЕНИЕ'), findsOneWidget);
+    await t.ensureVisible(find.text('РАСШИРЕННЫЕ'));
     expect(find.text('РАСШИРЕННЫЕ'), findsOneWidget);
   });
 
@@ -73,7 +74,8 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('Disconnected'), findsOneWidget);
-    expect(find.text('Home'), findsOneWidget);
+    // Page title + bottom nav both say Home (HTML shell).
+    expect(find.text('Home'), findsWidgets);
     expect(find.byTooltip('Settings'), findsOneWidget);
     expect(find.text('Главная'), findsNothing);
   });

@@ -93,7 +93,8 @@ void main() {
     await tester.tap(find.byTooltip('Настройки'));
     await tester.pumpAndSettle();
     expect(find.text('Все параметры на своих местах'), findsOneWidget);
-    expect(find.text('Параметры соединения'), findsOneWidget);
+    await tester.ensureVisible(find.text('Параметры соединения').last);
+    expect(find.text('Параметры соединения'), findsWidgets);
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('Ваш аккаунт'), findsOneWidget);

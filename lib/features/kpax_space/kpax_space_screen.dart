@@ -20,7 +20,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_catalog.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
-import 'package:pulse_vpn/features/settings/about_screen.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_home_details.dart';
 import 'package:pulse_vpn/features/settings/app_update_prompt.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
@@ -313,84 +312,6 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     );
   }
 
-  Future<void> _showInvite(VpnController controller) async {
-    final s = controller.strings;
-    final account = controller.account;
-    final canInvite = RegExp(
-      '^${RegExp.escape(AppBrand.current.accountPrefix)}-\\d{5,8}\$',
-    ).hasMatch(account.userId);
-    if (!canInvite) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            s.isRu
-                ? 'Приглашение пока недоступно'
-                : 'Invite is not available yet',
-          ),
-        ),
-      );
-      return;
-    }
-    final link = s.inviteLink(account.userId);
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: KpaxSpaceTokens.background,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                s.referralTitle,
-                style: const TextStyle(
-                  fontFamily: KpaxSpaceTokens.font,
-                  fontSize: 30,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.8,
-                  color: KpaxSpaceTokens.foreground,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                s.referralBody,
-                style: const TextStyle(
-                  fontFamily: KpaxSpaceTokens.font,
-                  fontSize: 13,
-                  height: 1.5,
-                  color: KpaxSpaceTokens.secondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SelectableText(
-                link,
-                style: const TextStyle(
-                  fontFamily: KpaxSpaceTokens.font,
-                  fontSize: 16,
-                  color: KpaxSpaceTokens.foreground,
-                ),
-              ),
-              const SizedBox(height: 20),
-              KpaxSpaceButton(
-                label: s.copyLink,
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: link));
-                  if (!mounted) return;
-                  Navigator.of(this.context).pop();
-                  ScaffoldMessenger.of(
-                    this.context,
-                  ).showSnackBar(SnackBar(content: Text(s.linkCopied)));
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openSupport() async {
     final channel = AppBrand.current.channelUrl;
     final uri = channel != null
@@ -454,68 +375,6 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     );
   }
 
-  Future<void> _showDiagnosticsSheet(VpnController controller) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: KpaxSpaceTokens.background,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          child: Consumer<VpnController>(
-            builder: (context, c, _) {
-              final enabled = c.appSettings.diagnosticsEnabled;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Диагностика',
-                    style: TextStyle(
-                      fontFamily: KpaxSpaceTokens.font,
-                      fontSize: 28,
-                      height: 1.3,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -.8,
-                      color: KpaxSpaceTokens.foreground,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    c.strings.diagnosticsConnectionHint,
-                    style: const TextStyle(
-                      fontFamily: KpaxSpaceTokens.font,
-                      color: KpaxSpaceTokens.secondary,
-                      fontSize: 15,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Диагностика соединения',
-                      style: TextStyle(
-                        fontFamily: KpaxSpaceTokens.font,
-                        color: KpaxSpaceTokens.foreground,
-                      ),
-                    ),
-                    value: enabled,
-                    activeThumbColor: KpaxSpaceTokens.foreground,
-                    activeTrackColor: const Color(0xFF51747A),
-                    inactiveTrackColor: const Color(0xFF30373D),
-                    onChanged: (value) => c.updateAppSettings(
-                      c.appSettings.copyWith(diagnosticsEnabled: value),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openSplitTunnel(VpnController controller) async {
     if (kIsWeb) return;
     final platform = Theme.of(context).platform;
@@ -548,85 +407,6 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
           controller.strings.isRu
               ? 'Раздельное туннелирование недоступно на этой платформе'
               : 'Split tunneling is unavailable on this platform',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openTraffic(VpnController controller) {
-    final ru = controller.strings.isRu;
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => Theme(
-          data: KpaxSpaceTokens.theme,
-          child: Consumer<VpnController>(
-            builder: (context, c, _) => Scaffold(
-              body: KpaxEarthBackground(
-                home: false,
-                child: SafeArea(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-                    children: [
-                      Text(
-                        ru ? 'Статистика' : 'Statistics',
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: -.8,
-                        ),
-                      ),
-                      Text(
-                        ru ? 'Текущее соединение' : 'Current session',
-                        style: const TextStyle(
-                          color: KpaxSpaceTokens.secondary,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        c.sessionLabel,
-                        style: const TextStyle(
-                          fontSize: 40,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      Text(
-                        ru ? 'Длительность сессии' : 'Session duration',
-                        style: const TextStyle(
-                          color: KpaxSpaceTokens.secondary,
-                          height: 2.5,
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      KpaxSpaceRow(
-                        title: ru ? 'Трафик' : 'Traffic',
-                        subtitle: c.trafficStatsLabel,
-                        trailing: const SizedBox.shrink(),
-                      ),
-                      const Divider(height: 1),
-                      const SizedBox(height: 15),
-                      Text(
-                        ru
-                            ? 'Числа берутся из текущего контроллера соединения.'
-                            : 'Values come from the live connection controller.',
-                        style: const TextStyle(
-                          color: KpaxSpaceTokens.secondary,
-                          fontSize: 12,
-                          height: 1.85,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      KpaxSpaceOutlineButton(
-                        label: ru ? 'Назад' : 'Back',
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -842,6 +622,8 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       ),
     );
 
+    // Navigation stays inside the HTML catalog. These callbacks only run live
+    // actions (auth, pay, platform settings) — they must not open a second UI tree.
     final actions = KpaxSpaceActions(
       onPrimary: () => _onPrimaryPressed(controller),
       onSelectLocation: (id) => _selectLocation(controller, id),
@@ -851,13 +633,7 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       onProfile: _openAccountDetails,
       onNetwork: () async {
         await controller.setUserMode(AppUserMode.pro);
-        if (mounted) await showProSettingsSheet(context);
       },
-      onTraffic: () => _openTraffic(controller),
-      onDevices: signedIn
-          ? () => _openDevices(controller)
-          : _openAccountDetails,
-      onInvite: signedIn ? () => _showInvite(controller) : _openAccountDetails,
       onSupport: _openSupport,
       onLogout: signedIn ? () => _confirmLogout(controller) : null,
       onAutoConnect: (value) => controller.updateAppSettings(
@@ -884,19 +660,18 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       onSplitTunnel: () => _openSplitTunnel(controller),
       onAlwaysOn: () => _openAlwaysOn(controller),
       onLanguage: () => _showLanguagePicker(controller),
-      onDiagnostics: () => _showDiagnosticsSheet(controller),
-      onAbout: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => Theme(
-            data: KpaxSpaceTokens.theme,
-            child: const AboutScreen(),
-          ),
-        ),
-      ),
       onQuit: (!kIsWeb && Platform.isWindows)
           ? () => _quitWindows(controller)
           : null,
     );
+
+    String fmtBytes(int n) {
+      if (n >= 1024 * 1024) {
+        return '${(n / (1024 * 1024)).toStringAsFixed(0)} МБ';
+      }
+      if (n >= 1024) return '${(n / 1024).toStringAsFixed(0)} КБ';
+      return '$n Б';
+    }
 
     // All 19 HTML screens live in the space shell (tabs + catalog stack).
     final child = KpaxSpaceUi(
@@ -919,7 +694,8 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
           actions: actions,
           go: go,
           sessionLabel: controller.sessionLabel,
-          trafficLabel: controller.trafficStatsLabel,
+          trafficDown: fmtBytes(controller.downloadBytesTotal),
+          trafficUp: fmtBytes(controller.uploadBytesTotal),
           versionLabel: _versionLabel,
           referralLink: controller.account.referralCode.isEmpty
               ? ''
@@ -947,6 +723,25 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
               controller.strings.splitModeExclude,
             SplitTunnelMode.includeOnly => controller.strings.splitModeInclude,
           },
+          onCopyReferral: controller.account.referralCode.isEmpty
+              ? null
+              : () {
+                  Clipboard.setData(
+                    ClipboardData(text: controller.account.referralLink),
+                  );
+                },
+          onOpenSystemVpn: () => _openAlwaysOn(controller),
+          onCheckUpdate: () => checkForAppUpdate(context, manual: true),
+          onPay: () => openPaywall(context),
+          onVerifyPayment: () => openPaywall(context),
+          onProbeNodes: () async {
+            await controller.setUserMode(AppUserMode.pro);
+            if (mounted) await showProSettingsSheet(context);
+          },
+          onRemoveDevice: signedIn
+              ? () => _openDevices(controller)
+              : _openAccountDetails,
+          onRefreshDevices: signedIn ? () => controller.loadDevices() : null,
         );
       },
     );

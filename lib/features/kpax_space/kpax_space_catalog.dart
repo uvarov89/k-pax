@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_html_data.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 
-/// All 19 screens from K-Pax-Full-Review.html.
+/// All 19 screens from K-Pax-Full-Review.html (ids match the mock `screens` map).
 enum KpaxSpacePageId {
   home,
   servers,
@@ -25,75 +27,64 @@ enum KpaxSpacePageId {
 }
 
 extension KpaxSpacePageIdX on KpaxSpacePageId {
+  String get htmlKey => name;
+
   bool get isTab =>
       this == KpaxSpacePageId.home ||
       this == KpaxSpacePageId.servers ||
       this == KpaxSpacePageId.account;
 
-  String title(bool english) => switch (this) {
-    KpaxSpacePageId.home => english ? 'Home' : 'Главная',
-    KpaxSpacePageId.servers => english ? 'Servers' : 'Серверы',
-    KpaxSpacePageId.account => english ? 'Account' : 'Аккаунт',
-    KpaxSpacePageId.login => english ? 'Sign-in' : 'Вход и подписки',
-    KpaxSpacePageId.settings => english ? 'Settings' : 'Настройки',
-    KpaxSpacePageId.pro =>
-      english ? 'Connection settings' : 'Параметры соединения',
-    KpaxSpacePageId.dns => 'DNS Shield',
-    KpaxSpacePageId.split =>
-      english ? 'Split tunneling' : 'Раздельный туннель',
-    KpaxSpacePageId.always => 'Always-on VPN',
-    KpaxSpacePageId.devices => english ? 'Devices' : 'Устройства',
-    KpaxSpacePageId.paywall => english ? 'Subscription' : 'Подписка',
-    KpaxSpacePageId.invite => english ? 'Invite a friend' : 'Пригласить друга',
-    KpaxSpacePageId.traffic => english ? 'Statistics' : 'Статистика',
-    KpaxSpacePageId.diagnostics => english ? 'Diagnostics' : 'Диагностика',
-    KpaxSpacePageId.about => english ? 'About' : 'О приложении',
-    KpaxSpacePageId.legal => english ? 'Documents' : 'Документы',
-    KpaxSpacePageId.onboarding =>
-      english ? 'Welcome' : 'Добро пожаловать',
-    KpaxSpacePageId.update => english ? 'Update' : 'Обновление',
-    KpaxSpacePageId.support => english ? 'Support' : 'Поддержка',
-  };
+  String title(bool english) {
+    final ru = (kKpaxHtmlScreensRu[htmlKey]![0] as String);
+    if (!english) return ru;
+    return switch (this) {
+      KpaxSpacePageId.home => 'Home',
+      KpaxSpacePageId.servers => 'Servers',
+      KpaxSpacePageId.account => 'Account',
+      KpaxSpacePageId.login => 'Sign-in',
+      KpaxSpacePageId.settings => 'Settings',
+      KpaxSpacePageId.pro => 'Connection settings',
+      KpaxSpacePageId.dns => 'DNS Shield',
+      KpaxSpacePageId.split => 'Split tunneling',
+      KpaxSpacePageId.always => 'Always-on VPN',
+      KpaxSpacePageId.devices => 'Devices',
+      KpaxSpacePageId.paywall => 'Subscription',
+      KpaxSpacePageId.invite => 'Invite a friend',
+      KpaxSpacePageId.traffic => 'Statistics',
+      KpaxSpacePageId.diagnostics => 'Diagnostics',
+      KpaxSpacePageId.about => 'About',
+      KpaxSpacePageId.legal => 'Documents',
+      KpaxSpacePageId.onboarding => 'Welcome',
+      KpaxSpacePageId.update => 'Update',
+      KpaxSpacePageId.support => 'Support',
+    };
+  }
 
-  String subtitle(bool english) => switch (this) {
-    KpaxSpacePageId.home =>
-      english ? 'Connection protected' : 'Соединение защищено',
-    KpaxSpacePageId.servers =>
-      english ? 'Route selection' : 'Выбор маршрута',
-    KpaxSpacePageId.account =>
-      english ? 'Access and management' : 'Доступ и управление',
-    KpaxSpacePageId.login =>
-      english ? 'Existing access methods' : 'Существующие способы доступа',
-    KpaxSpacePageId.settings => english
-        ? 'Every control stays in place'
-        : 'Все параметры на своих местах',
-    KpaxSpacePageId.pro => english ? 'Network controls' : 'Управление сетью',
-    KpaxSpacePageId.dns => english
-        ? 'Trusted networks and domain blocking'
-        : 'Доверенные сети и блокировка доменов',
-    KpaxSpacePageId.split =>
-      english ? 'App routing rules' : 'Правила для приложений',
-    KpaxSpacePageId.always =>
-      english ? 'Android system protection' : 'Системная защита Android',
-    KpaxSpacePageId.devices =>
-      english ? 'Connection control' : 'Контроль подключений',
-    KpaxSpacePageId.paywall => english ? 'K-Pax access' : 'Доступ K-Pax',
-    KpaxSpacePageId.invite =>
-      english ? 'Your referral link' : 'Ваша реферальная ссылка',
-    KpaxSpacePageId.traffic =>
-      english ? 'Current session' : 'Текущее соединение',
-    KpaxSpacePageId.diagnostics =>
-      english ? 'Connection check' : 'Проверка соединения',
-    KpaxSpacePageId.about => 'K-Pax',
-    KpaxSpacePageId.legal =>
-      english ? 'Terms and privacy' : 'Условия и конфиденциальность',
-    KpaxSpacePageId.onboarding =>
-      english ? 'Your connection space' : 'Ваше пространство связи',
-    KpaxSpacePageId.update =>
-      english ? 'New K-Pax version' : 'Новая версия K-Pax',
-    KpaxSpacePageId.support =>
-      english ? 'We can help you connect' : 'Поможем с подключением',
-  };
+  String subtitle(bool english) {
+    final ru = (kKpaxHtmlScreensRu[htmlKey]![1] as String);
+    if (!english) return ru;
+    return switch (this) {
+      KpaxSpacePageId.home => 'Connection protected',
+      KpaxSpacePageId.servers => 'Route selection',
+      KpaxSpacePageId.account => 'Access and management',
+      KpaxSpacePageId.login => 'Existing access methods',
+      KpaxSpacePageId.settings => 'Every control stays in place',
+      KpaxSpacePageId.pro => 'Network controls',
+      KpaxSpacePageId.dns => 'Trusted networks and domain blocking',
+      KpaxSpacePageId.split => 'App routing rules',
+      KpaxSpacePageId.always => 'Android system protection',
+      KpaxSpacePageId.devices => 'Connection control',
+      KpaxSpacePageId.paywall => 'K-Pax access',
+      KpaxSpacePageId.invite => 'Your referral link',
+      KpaxSpacePageId.traffic => 'Current session',
+      KpaxSpacePageId.diagnostics => 'Connection check',
+      KpaxSpacePageId.about => 'K-Pax',
+      KpaxSpacePageId.legal => 'Terms and privacy',
+      KpaxSpacePageId.onboarding => 'Your connection space',
+      KpaxSpacePageId.update => 'New K-Pax version',
+      KpaxSpacePageId.support => 'We can help you connect',
+    };
+  }
 }
 
 @immutable
@@ -103,7 +94,8 @@ class KpaxSpaceCatalogBindings {
     required this.actions,
     required this.go,
     this.sessionLabel = '',
-    this.trafficLabel = '',
+    this.trafficDown = '',
+    this.trafficUp = '',
     this.versionLabel = '',
     this.referralLink = '',
     this.deviceRows = const [],
@@ -115,13 +107,25 @@ class KpaxSpaceCatalogBindings {
     this.splitModeLabel = 'Все приложения',
     this.priceLabel = '110 ₽',
     this.periodLabel = '30 дней',
-    this.body,
+    this.onCopyReferral,
+    this.onOpenSystemVpn,
+    this.onCheckUpdate,
+    this.onPay,
+    this.onVerifyPayment,
+    this.onProbeNodes,
+    this.onRemoveDevice,
+    this.onRefreshDevices,
+    this.legalBody,
   });
 
   final KpaxSpaceData data;
   final KpaxSpaceActions actions;
   final ValueChanged<KpaxSpacePageId> go;
-  final String sessionLabel, trafficLabel, versionLabel, referralLink;
+  final String sessionLabel;
+  final String trafficDown;
+  final String trafficUp;
+  final String versionLabel;
+  final String referralLink;
   final List<(String, String)> deviceRows;
   final String dnsModeLabel,
       protocolLabel,
@@ -131,62 +135,51 @@ class KpaxSpaceCatalogBindings {
       splitModeLabel,
       priceLabel,
       periodLabel;
-  /// Optional live body for pages that host full production forms.
-  final Widget? body;
+  final VoidCallback? onCopyReferral;
+  final VoidCallback? onOpenSystemVpn;
+  final VoidCallback? onCheckUpdate;
+  final VoidCallback? onPay;
+  final VoidCallback? onVerifyPayment;
+  final VoidCallback? onProbeNodes;
+  final VoidCallback? onRemoveDevice;
+  final VoidCallback? onRefreshDevices;
+  /// Optional live LegalScreen content for the documents page only.
+  final Widget? legalBody;
 }
 
-/// Renders one of the 19 HTML screens with the shared space chrome.
+/// Renders one HTML screen by id — same blocks as Full-Review `render()`.
 class KpaxSpaceCatalogPage extends StatelessWidget {
   const KpaxSpaceCatalogPage({
     super.key,
     required this.id,
     required this.bindings,
+    this.leading,
   });
 
   final KpaxSpacePageId id;
   final KpaxSpaceCatalogBindings bindings;
+
+  /// Optional chrome above HTML blocks (home power control).
+  final Widget? leading;
 
   bool get english => bindings.data.english;
   String tr(String ru, String en) => english ? en : ru;
 
   @override
   Widget build(BuildContext context) {
-    if (bindings.body != null &&
-        (id == KpaxSpacePageId.login ||
-            id == KpaxSpacePageId.dns ||
-            id == KpaxSpacePageId.split ||
-            id == KpaxSpacePageId.pro ||
-            id == KpaxSpacePageId.paywall ||
-            id == KpaxSpacePageId.legal)) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-        children: [
-          Text(
-            id.title(english),
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -.8,
-              height: 1.3,
-            ),
-          ),
-          Text(
-            id.subtitle(english),
-            style: const TextStyle(
-              color: KpaxSpaceTokens.secondary,
-              fontSize: 15,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          bindings.body!,
-        ],
-      );
-    }
+    final entry = kKpaxHtmlScreensRu[id.htmlKey]!;
+    final blocks = (entry[2] as List).cast<List<Object?>>();
+    final platform = bindings.data.isWindows
+        ? 'windows'
+        : bindings.data.isAndroid
+            ? 'android'
+            : 'ios';
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-      children: [
+    // Home: HTML keeps h2/sub, but live status lives in the power chrome (`leading`).
+    // Avoid a second static "Соединение защищено" while disconnected/error.
+    final showHeading = id != KpaxSpacePageId.home || leading == null;
+    final children = <Widget>[
+      if (showHeading) ...[
         Text(
           id.title(english),
           style: const TextStyle(
@@ -196,601 +189,620 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
             height: 1.3,
           ),
         ),
-        Text(
-          id.subtitle(english),
-          style: const TextStyle(
-            color: KpaxSpaceTokens.secondary,
-            fontSize: 15,
-            height: 1.5,
+        // HTML: p.sub{font-size:13px;line-height:1.7;margin:0 0 24px}
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Text(
+            id.subtitle(english),
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 13,
+              height: 1.7,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        ..._rows(),
       ],
+      if (leading != null) leading!,
+    ];
+
+    var injectedDevices = false;
+    for (final raw in blocks) {
+      if (!_platformAllows(raw, platform)) continue;
+      if (id == KpaxSpacePageId.devices &&
+          !injectedDevices &&
+          bindings.deviceRows.isNotEmpty &&
+          raw.isNotEmpty &&
+          raw[0] == 'row') {
+        children.add(KpaxSpaceDevicesBlock(bindings: bindings));
+        injectedDevices = true;
+      }
+      final built = _block(context, raw);
+      if (built != null) children.add(built);
+    }
+
+    if (id == KpaxSpacePageId.legal && bindings.legalBody != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(bindings.legalBody!);
+    }
+
+    // HTML: article{padding:12px 24px 24px}
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 
-  List<Widget> _rows() {
-    final a = bindings.actions;
-    final d = bindings.data;
-    final go = bindings.go;
-    switch (id) {
-      case KpaxSpacePageId.home:
-      case KpaxSpacePageId.servers:
-      case KpaxSpacePageId.account:
-      case KpaxSpacePageId.settings:
-        return const [];
-      case KpaxSpacePageId.login:
-        return [
-          _group(tr('ВОЙТИ', 'SIGN IN')),
-          _input(tr('Электронная почта', 'Email')),
-          _btn(tr('Получить ссылку для входа', 'Get sign-in link'), a.onProfile),
-          _outline(tr('Войти через Telegram', 'Sign in with Telegram'), a.onProfile),
-          _group(tr('ИМПОРТ ПОДПИСКИ', 'IMPORT SUBSCRIPTION')),
-          _input(tr('Ссылка подписки', 'Subscription link')),
-          _btn(tr('Добавить подписку', 'Add subscription'), a.onProfile),
-          _group(tr('СОХРАНЁННЫЕ ПОДПИСКИ', 'SAVED SUBSCRIPTIONS')),
-          _hint(
-            tr(
-              'Список сохранённых подписок, переключение и удаление остаются в полном экране входа. Предпросмотр не отправляет запросы авторизации.',
-              'Saved subscriptions stay in the full sign-in screen. This preview does not send auth requests.',
+  /// Same filter as HTML `go()` platform gate.
+  bool _platformAllows(List<Object?> r, String platform) {
+    final type = r[0] as String;
+    String? tag;
+    if (type == 'route' && r.length > 4) tag = r[4] as String?;
+    if (type == 'switch' && r.length > 3) tag = r[3] as String?;
+    if (type == 'button' && r.length > 2) tag = r[2] as String?;
+    if (tag == null || tag.isEmpty) return true;
+    if (tag == 'mobile') return platform != 'windows';
+    if (tag == 'split') return platform != 'ios';
+    return tag == platform;
+  }
+
+  Widget? _block(BuildContext context, List<Object?> r) {
+    final type = r[0] as String;
+    final a = r.length > 1 ? r[1] : null;
+    final b = r.length > 2 ? r[2] : null;
+    final c = r.length > 3 ? r[3] : null;
+    switch (type) {
+      case 'group':
+        // HTML: .group{font-size:10px;letter-spacing:1.8px;margin:28px 0 13px}
+        return Padding(
+          padding: const EdgeInsets.only(top: 28, bottom: 13),
+          child: Text(
+            '$a',
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 10,
+              letterSpacing: 1.8,
+              fontWeight: FontWeight.w500,
+              height: 1.5,
             ),
           ),
-          _outline(tr('Открыть полный вход', 'Open full sign-in'), a.onProfile),
-        ];
-      case KpaxSpacePageId.pro:
-        return [
-          _group(tr('ПРОТОКОЛ', 'PROTOCOL')),
-          _select(tr('Протокол', 'Protocol'), bindings.protocolLabel, a.onNetwork),
-          _select(
-            tr('Обход ограничений', 'Bypass'),
-            bindings.bypassLabel,
-            a.onNetwork,
-          ),
-          _switch(tr('DNS через туннель', 'DNS through tunnel'), true, null),
-          _switch('Kill Switch', false, null),
-          _hint(
-            tr(
-              'Доступность Kill Switch и ограничения Windows определяет существующая проверка возможностей платформы.',
-              'Kill Switch availability follows the existing platform capability check.',
+        );
+      case 'hint':
+        // HTML: .hint{font-size:12px;line-height:1.85;margin:15px 0}
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Text(
+            '$a',
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 12,
+              height: 1.85,
             ),
           ),
-          _switch(tr('Резервный протокол', 'Fallback protocol'), true, null),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: 'DNS Shield',
-            subtitle: tr(
-              'Блокировка доменов и доверенные сети',
-              'Domain blocking and trusted networks',
-            ),
-            onTap: () => go(KpaxSpacePageId.dns),
-          ),
-          _select('IPv6', bindings.ipv6Label, a.onNetwork),
-          _select(
-            tr('Переподключение', 'Reconnect'),
-            bindings.reconnectLabel,
-            a.onNetwork,
-          ),
-          _btn(tr('Проверить узлы', 'Probe nodes'), a.onNetwork),
-          _hint(
-            tr(
-              'Результаты проверки и ограничения доступа сохраняются в действующих параметрах соединения.',
-              'Probe results stay in the live connection settings sheet.',
-            ),
-          ),
-          _outline(
-            tr('Открыть полные параметры', 'Open full settings'),
-            a.onNetwork,
-          ),
-        ];
-      case KpaxSpacePageId.dns:
-        return [
-          _chips(bindings.dnsModeLabel),
-          _switch(
-            tr(
-              'Приостанавливать VPN в доверенных сетях',
-              'Pause VPN on trusted networks',
-            ),
-            false,
-            null,
-          ),
-          _group(tr('ДОВЕРЕННЫЕ СЕТИ', 'TRUSTED NETWORKS')),
-          _input(
-            tr(
-              'Идентификаторы сетей через запятую',
-              'Network ids, comma-separated',
-            ),
-          ),
-          _btn(tr('Сохранить', 'Save'), () => go(KpaxSpacePageId.dns)),
-          _hint(
-            tr(
-              'В приложении используются существующие режимы и политика DNS Shield.',
-              'The app keeps the existing DNS Shield modes and policy.',
-            ),
-          ),
-          _outline(
-            tr('Открыть DNS Shield', 'Open DNS Shield'),
-            a.onNetwork,
-          ),
-        ];
-      case KpaxSpacePageId.split:
-        return [
-          _select(tr('Режим', 'Mode'), bindings.splitModeLabel, a.onSplitTunnel),
-          _input(tr('Поиск приложения', 'Search apps')),
-          _switch(tr('Браузер', 'Browser'), true, null),
-          _switch(tr('Мессенджер', 'Messenger'), false, null),
-          _switch(tr('Рабочее приложение', 'Work app'), false, null),
-          _btn(tr('Обновить приложения', 'Refresh apps'), a.onSplitTunnel),
-          _hint(
-            tr(
-              'Android: пакетные идентификаторы. Windows: существующий список приложений и правила.',
-              'Android: package ids. Windows: the existing app list and rules.',
-            ),
-          ),
-          _outline(
-            tr('Открыть полный список', 'Open full list'),
-            a.onSplitTunnel,
-          ),
-        ];
-      case KpaxSpacePageId.always:
-        return [
-          _hint(
-            tr(
-              'Переход в настройки VPN устройства и существующая инструкция Always-on. Поддержка определяется платформой.',
-              'Opens device VPN settings and the existing Always-on guidance. Support is platform-defined.',
-            ),
-          ),
-          _btn(
-            tr(
-              'Открыть системные настройки VPN',
-              'Open system VPN settings',
-            ),
-            a.onAlwaysOn,
-          ),
-        ];
-      case KpaxSpacePageId.devices:
-        final rows = bindings.deviceRows.isEmpty
-            ? [
-                (
-                  tr('Это устройство', 'This device'),
-                  tr('Активно', 'Active'),
+        );
+      case 'hero':
+        // HTML: .hero strong{font-size:40px;letter-spacing:-1px;font-weight:500}
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                id == KpaxSpacePageId.paywall
+                    ? (bindings.priceLabel.isEmpty ? '$a' : bindings.priceLabel)
+                    : id == KpaxSpacePageId.traffic
+                        ? (bindings.sessionLabel.isEmpty
+                            ? '$a'
+                            : bindings.sessionLabel)
+                        : '$a',
+                style: const TextStyle(
+                  fontSize: 40,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -1,
+                  height: 1.15,
+                  color: KpaxSpaceTokens.foreground,
                 ),
-              ]
-            : bindings.deviceRows;
-        return [
-          for (final row in rows) ...[
-            const Divider(height: 1),
-            KpaxSpaceRow(
-              title: row.$1,
-              subtitle: row.$2,
-              trailing: const SizedBox.shrink(),
-            ),
-          ],
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-          _btn(
-            tr('Отключить выбранное устройство', 'Remove selected device'),
-            a.onDevices,
+              ),
+              Text(
+                id == KpaxSpacePageId.paywall
+                    ? (bindings.periodLabel.isEmpty ? '$b' : bindings.periodLabel)
+                    : '$b',
+                style: const TextStyle(
+                  color: KpaxSpaceTokens.secondary,
+                  fontSize: 14,
+                  height: 2.5,
+                ),
+              ),
+            ],
           ),
-          _outline(tr('Обновить список', 'Refresh list'), a.onDevices),
-          _hint(
-            tr(
-              'Удаление устройства требует существующего подтверждения.',
-              'Removing a device still uses the existing confirmation flow.',
+        );
+      case 'session':
+        // HTML: .session{font-size:12px;line-height:1.8;padding:4px 0 25px}
+        final live = bindings.sessionLabel.isEmpty
+            ? '$a'
+            : (bindings.trafficDown.isEmpty && bindings.trafficUp.isEmpty
+                ? bindings.sessionLabel
+                : '${bindings.sessionLabel} · ↓ ${bindings.trafficDown} · ↑ ${bindings.trafficUp}');
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 25),
+          child: Text(
+            live,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 12,
+              height: 1.8,
             ),
           ),
-        ];
-      case KpaxSpacePageId.paywall:
-        return [
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        );
+      case 'input':
+        final isReferral = id == KpaxSpacePageId.invite;
+        return Padding(
+          // HTML: .input{margin:8px 0 14px; padding:14px; radius:12; border:#29343f}
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
+          child: TextField(
+            readOnly: isReferral,
+            controller: isReferral
+                ? TextEditingController(text: bindings.referralLink)
+                : null,
+            style: const TextStyle(
+              color: KpaxSpaceTokens.foreground,
+              fontSize: 14,
+            ),
+            decoration: InputDecoration(
+              hintText: '$a',
+              filled: true,
+              fillColor: KpaxSpaceTokens.panel,
+              contentPadding: const EdgeInsets.all(14),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: KpaxSpaceTokens.hairline),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: KpaxSpaceTokens.hairline),
+              ),
+            ),
+          ),
+        );
+      case 'select':
+        final options = '$b'.split('|');
+        var value = options.first;
+        if (id == KpaxSpacePageId.pro) {
+          if (a == 'Протокол') value = bindings.protocolLabel;
+          if (a == 'Обход ограничений') value = bindings.bypassLabel;
+          if (a == 'IPv6') value = bindings.ipv6Label;
+          if (a == 'Переподключение') value = bindings.reconnectLabel;
+        }
+        if (id == KpaxSpacePageId.split && a == 'Режим') {
+          value = bindings.splitModeLabel;
+        }
+        if (id == KpaxSpacePageId.settings && a == 'Язык') {
+          value = bindings.data.language;
+        }
+        if (!options.contains(value)) value = options.first;
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: KpaxSpaceTokens.hairline)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
               children: [
-                Text(
-                  bindings.priceLabel,
-                  style: const TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1,
+                Expanded(
+                  child: Text(
+                    '$a',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: KpaxSpaceTokens.foreground,
+                    ),
                   ),
                 ),
-                Text(
-                  bindings.periodLabel,
+                DropdownButton<String>(
+                  value: value,
+                  underline: const SizedBox.shrink(),
                   style: const TextStyle(
-                    color: KpaxSpaceTokens.secondary,
-                    height: 2.5,
+                    fontSize: 11,
+                    color: KpaxSpaceTokens.foreground,
+                    fontFamily: KpaxSpaceTokens.font,
                   ),
+                  dropdownColor: KpaxSpaceTokens.panel,
+                  items: [
+                    for (final o in options)
+                      DropdownMenuItem(value: o, child: Text(o)),
+                  ],
+                  onChanged: (a == 'Язык')
+                      ? (_) => bindings.actions.onLanguage?.call()
+                      : (id == KpaxSpacePageId.pro ||
+                              id == KpaxSpacePageId.split)
+                          ? (_) => bindings.actions.onNetwork?.call()
+                          : null,
                 ),
               ],
             ),
           ),
-          _select(tr('Период', 'Period'), bindings.periodLabel, a.onRenew),
-          _btn(tr('Продолжить оплату', 'Continue to payment'), a.onRenew),
-          _outline(
-            tr('Проверить статус оплаты', 'Check payment status'),
-            a.onRenew,
-          ),
-          _hint(
-            tr(
-              'Цена, периоды и статусы берутся из существующего сценария K-Pax.',
-              'Price, periods and statuses come from the existing K-Pax flow.',
-            ),
-          ),
-        ];
-      case KpaxSpacePageId.invite:
-        return [
-          _hint(
-            tr(
-              'Условия и ссылка берутся из существующего аккаунта.',
-              'Terms and the link come from the existing account.',
-            ),
-          ),
-          _input(
-            bindings.referralLink.isEmpty
-                ? tr('Реферальная ссылка аккаунта', 'Account referral link')
-                : bindings.referralLink,
-          ),
-          _btn(tr('Скопировать ссылку', 'Copy link'), a.onInvite),
-        ];
-      case KpaxSpacePageId.traffic:
-        return [
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  bindings.sessionLabel.isEmpty
-                      ? '00:00:00'
-                      : bindings.sessionLabel,
-                  style: const TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1,
-                  ),
-                ),
-                Text(
-                  tr('Длительность сессии', 'Session duration'),
-                  style: const TextStyle(
-                    color: KpaxSpaceTokens.secondary,
-                    height: 2.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Получено / отправлено', 'Down / up'),
-            subtitle: bindings.trafficLabel.isEmpty
-                ? '—'
-                : bindings.trafficLabel,
-            trailing: const SizedBox.shrink(),
-          ),
-          const Divider(height: 1),
-          _hint(
-            tr(
-              'В приложении отображается статистика существующего контроллера.',
-              'The app shows live controller traffic stats.',
-            ),
-          ),
-        ];
-      case KpaxSpacePageId.diagnostics:
-        return [
-          _switch(
-            tr('Диагностика соединения', 'Connection diagnostics'),
-            d.diagnosticsEnabled,
-            a.onDiagnosticsEnabled,
-          ),
-          _hint(
-            tr(
-              'Используются текущие правила диагностики и обработки данных.',
-              'Current diagnostics rules and data handling stay in place.',
-            ),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Проверка узлов', 'Node probe'),
-            subtitle: tr('Результаты и время отклика', 'Results and latency'),
-            onTap: () => go(KpaxSpacePageId.pro),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Поддержка', 'Support'),
-            onTap: () => go(KpaxSpacePageId.support),
-          ),
-        ];
-      case KpaxSpacePageId.about:
-        return [
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'K-Pax',
-                  style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1,
-                  ),
-                ),
-                Text(
-                  tr('Защищённое соединение', 'Private connection'),
-                  style: const TextStyle(
-                    color: KpaxSpaceTokens.secondary,
-                    height: 2.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Версия', 'Version'),
-            subtitle: bindings.versionLabel.isEmpty
-                ? tr(
-                    'Из установленного приложения',
-                    'From the installed app',
+        );
+      case 'route':
+        final target = KpaxSpacePageId.values.byName('$b');
+        return KpaxSpaceRow(
+          title: '$a',
+          subtitle: c == null ? '' : '$c',
+          tinted: id == KpaxSpacePageId.home,
+          onTap: () => bindings.go(target),
+        );
+      case 'switch':
+        final label = '$a';
+        var on = b == true;
+        VoidCallback? toggle;
+        final actions = bindings.actions;
+        if (label == 'Автоподключение при запуске') {
+          on = bindings.data.autoConnect;
+          toggle = () => actions.onAutoConnect?.call(!on);
+        } else if (label == 'Автоподключение по Wi-Fi') {
+          on = bindings.data.autoConnectWifi;
+          toggle = () => actions.onAutoConnectWifi?.call(!on);
+        } else if (label == 'Автоподключение по мобильной сети') {
+          on = bindings.data.autoConnectMobile;
+          toggle = () => actions.onAutoConnectMobile?.call(!on);
+        } else if (label == 'Запускать с Windows') {
+          on = bindings.data.launchAtLogin;
+          toggle = () => actions.onLaunchAtLogin?.call(!on);
+        } else if (label == 'Запоминать последнюю страну') {
+          on = bindings.data.rememberLastCountry;
+          toggle = () => actions.onRememberLastCountry?.call(!on);
+        } else if (label == 'Диагностика соединения') {
+          on = bindings.data.diagnosticsEnabled;
+          toggle = () => actions.onDiagnosticsEnabled?.call(!on);
+        } else if (label == 'Подсказки в приложении') {
+          on = bindings.data.notifications;
+          toggle = () => actions.onNotifications?.call(!on);
+        }
+        return _HtmlToggleRow(label: label, value: on, onChanged: toggle);
+      case 'button':
+        // HTML: first `.btn` on a page is filled; following are outline.
+        final filled = _isPrimaryButton('$a');
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: SizedBox(
+            width: double.infinity,
+            child: filled
+                ? FilledButton(
+                    onPressed: _buttonAction('$a'),
+                    child: Text('$a'),
                   )
-                : bindings.versionLabel,
-            trailing: const SizedBox.shrink(),
+                : OutlinedButton(
+                    onPressed: _buttonAction('$a'),
+                    child: Text('$a'),
+                  ),
           ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Проверить обновления', 'Check for updates'),
-            onTap: () => go(KpaxSpacePageId.update),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Условия использования', 'Terms of use'),
-            onTap: () => go(KpaxSpacePageId.legal),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Конфиденциальность', 'Privacy'),
-            onTap: () => go(KpaxSpacePageId.legal),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Поддержка', 'Support'),
-            onTap: () => go(KpaxSpacePageId.support),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Обновление', 'Update'),
-            subtitle: tr(
-              'Состояния загрузки и ошибки',
-              'Download states and errors',
+        );
+      case 'row':
+        var left = '$a';
+        var right = '$b';
+        if (id == KpaxSpacePageId.about && left == 'Версия') {
+          right = bindings.versionLabel.isEmpty ? right : bindings.versionLabel;
+        }
+        if (id == KpaxSpacePageId.traffic) {
+          if (left == 'Получено' && bindings.trafficDown.isNotEmpty) {
+            right = bindings.trafficDown;
+          }
+          if (left == 'Отправлено' && bindings.trafficUp.isNotEmpty) {
+            right = bindings.trafficUp;
+          }
+        }
+        if (id == KpaxSpacePageId.devices && bindings.deviceRows.isNotEmpty) {
+          return null;
+        }
+        return KpaxSpaceRow(
+          title: left,
+          trailing: Text(
+            right,
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 14,
             ),
-            onTap: () => go(KpaxSpacePageId.update),
           ),
-          if (a.onAbout != null) ...[
-            const SizedBox(height: 10),
-            _outline(tr('Полный экран «О приложении»', 'Full About screen'), a.onAbout),
+          showChevron: false,
+        );
+      case 'chips':
+        final parts = '$a'.split('|');
+        final active = bindings.dnsModeLabel;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in parts)
+                _HtmlChip(
+                  label: p,
+                  active: p == active || (active.isEmpty && p == parts.first),
+                  onTap: () => bindings.actions.onNetwork?.call(),
+                ),
+            ],
+          ),
+        );
+      case 'radio':
+        final locs = bindings.data.locations;
+        if (locs.isNotEmpty) {
+          final selected = bindings.data.selectedLocationId;
+          return Column(
+            children: [
+              for (final loc in locs)
+                KpaxSpaceRow(
+                  leading: loc.isAuto
+                      ? const Text(
+                          '◎',
+                          style: TextStyle(
+                            fontSize: 22,
+                            color: KpaxSpaceTokens.accent,
+                            height: 1,
+                          ),
+                        )
+                      : KpaxSpaceFlag(code: loc.countryCode),
+                  title: loc.name,
+                  subtitle: loc.subtitle,
+                  trailing: _HtmlRadio(selected: loc.id == selected),
+                  showChevron: false,
+                  onTap: () => bindings.actions.onSelectLocation(loc.id),
+                ),
+            ],
+          );
+        }
+        final sample = '$a'.split('|');
+        return Column(
+          children: [
+            for (var i = 0; i < sample.length; i++)
+              KpaxSpaceRow(
+                leading: i == 0
+                    ? const Text(
+                        '◎',
+                        style: TextStyle(
+                          fontSize: 22,
+                          color: KpaxSpaceTokens.accent,
+                          height: 1,
+                        ),
+                      )
+                    : KpaxSpaceFlag(
+                        code: const ['', 'DE', 'FI', 'PL'][i.clamp(0, 3)],
+                      ),
+                title: sample[i],
+                trailing: _HtmlRadio(selected: i == 0),
+                showChevron: false,
+              ),
           ],
-        ];
-      case KpaxSpacePageId.legal:
-        return [
-          _hint(
-            tr(
-              'Оригинальный текст и ссылки LegalScreen сохраняются полностью.',
-              'The original LegalScreen text and links stay intact.',
-            ),
-          ),
-          _group(tr('ЧИТАЕМОСТЬ', 'READABILITY')),
-          _hint(
-            tr(
-              'Длинный текст прокручивается, ссылки остаются доступными.',
-              'Long text scrolls and links stay available.',
-            ),
-          ),
-          _outline(tr('Открыть документы', 'Open documents'), a.onAbout),
-        ];
-      case KpaxSpacePageId.onboarding:
-        return [
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'K-Pax',
-                  style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1,
-                  ),
-                ),
-                Text(
-                  tr(
-                    'Подключение для ваших устройств',
-                    'Connection for your devices',
-                  ),
-                  style: const TextStyle(
-                    color: KpaxSpaceTokens.secondary,
-                    height: 2.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _hint(
-            tr(
-              'Существующие шаги знакомства, вход и разрешения сохраняются.',
-              'Existing onboarding steps, sign-in and permissions stay intact.',
-            ),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Продолжить', 'Continue'),
-            onTap: () => go(KpaxSpacePageId.login),
-          ),
-        ];
-      case KpaxSpacePageId.update:
-        return [
-          _hint(
-            tr(
-              'Используется существующая проверка обновлений для текущей платформы.',
-              'Uses the existing update check for the current platform.',
-            ),
-          ),
-          _btn(
-            tr('Обновить приложение', 'Update the app'),
-            a.onAbout,
-          ),
-          _outline(tr('Позже', 'Later'), null),
-          _hint(
-            tr(
-              'Загрузка, проверка, установка, ошибки и повтор остаются частью действующего механизма обновлений.',
-              'Download, verify, install, errors and retry stay in the live updater.',
-            ),
-          ),
-        ];
-      case KpaxSpacePageId.support:
-        return [
-          _hint(
-            tr(
-              'В приложении открывается действующий контакт поддержки K-Pax.',
-              'The app opens the live K-Pax support contact.',
-            ),
-          ),
-          const Divider(height: 1),
-          KpaxSpaceRow(
-            title: tr('Диагностика', 'Diagnostics'),
-            onTap: () => go(KpaxSpacePageId.diagnostics),
-          ),
-          const SizedBox(height: 10),
-          _btn(tr('Написать в поддержку', 'Contact support'), a.onSupport),
-        ];
+        );
+      default:
+        return null;
     }
   }
 
-  Widget _group(String text) => Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 13),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontSize: 10,
-        color: KpaxSpaceTokens.secondary,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 1.8,
+  /// HTML `.btn:first-of-type` — first button on the current page is filled.
+  bool _isPrimaryButton(String label) {
+    final entry = kKpaxHtmlScreensRu[id.htmlKey]!;
+    final blocks = (entry[2] as List).cast<List<Object?>>();
+    for (final block in blocks) {
+      if (block.isEmpty || block[0] != 'button') continue;
+      return block.length > 1 && block[1] == label;
+    }
+    return false;
+  }
+
+  VoidCallback? _buttonAction(String label) {
+    final a = bindings.actions;
+    switch (label) {
+      case 'Обновить список':
+        if (id == KpaxSpacePageId.devices) return bindings.onRefreshDevices;
+        return a.onRefreshLocations;
+      case 'Выйти из аккаунта':
+        return a.onLogout;
+      case 'Получить ссылку для входа':
+      case 'Войти через Telegram':
+      case 'Добавить подписку':
+        return a.onProfile;
+      case 'Завершить работу':
+        return a.onQuit;
+      case 'Проверить узлы':
+        return bindings.onProbeNodes ?? a.onNetwork;
+      case 'Сохранить':
+        return a.onNetwork;
+      case 'Обновить приложения':
+        return a.onSplitTunnel;
+      case 'Открыть системные настройки VPN':
+        return bindings.onOpenSystemVpn ?? a.onAlwaysOn;
+      case 'Отключить выбранное устройство':
+        return bindings.onRemoveDevice;
+      case 'Продолжить оплату':
+        return bindings.onPay ?? a.onRenew;
+      case 'Проверить статус оплаты':
+        return bindings.onVerifyPayment ?? a.onRenew;
+      case 'Скопировать ссылку':
+        return bindings.onCopyReferral ??
+            () {
+              if (bindings.referralLink.isEmpty) return;
+              Clipboard.setData(ClipboardData(text: bindings.referralLink));
+            };
+      case 'Проверить обновления':
+      case 'Обновить приложение':
+        return bindings.onCheckUpdate;
+      case 'Позже':
+        return () => bindings.go(KpaxSpacePageId.home);
+      default:
+        return null;
+    }
+  }
+}
+
+/// Devices page prefers live rows from the controller when available.
+class KpaxSpaceDevicesBlock extends StatelessWidget {
+  const KpaxSpaceDevicesBlock({super.key, required this.bindings});
+  final KpaxSpaceCatalogBindings bindings;
+
+  @override
+  Widget build(BuildContext context) {
+    if (bindings.deviceRows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        for (final row in bindings.deviceRows)
+          KpaxSpaceRow(
+            title: row.$1,
+            trailing: Text(
+              row.$2,
+              style: const TextStyle(
+                color: KpaxSpaceTokens.secondary,
+                fontSize: 14,
+              ),
+            ),
+            showChevron: false,
+          ),
+      ],
+    );
+  }
+}
+
+/// HTML `.toggle` / `.toggle.on` (37×22).
+class _HtmlToggleRow extends StatelessWidget {
+  const _HtmlToggleRow({
+    required this.label,
+    required this.value,
+    this.onChanged,
+  });
+  final String label;
+  final bool value;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: KpaxSpaceTokens.hairline)),
       ),
-    ),
-  );
-
-  Widget _hint(String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 15),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: KpaxSpaceTokens.secondary,
-        fontSize: 12,
-        height: 1.85,
-      ),
-    ),
-  );
-
-  Widget _btn(String label, VoidCallback? onPressed) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: KpaxSpaceButton(label: label, onPressed: onPressed),
-  );
-
-  Widget _outline(String label, VoidCallback? onPressed) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: KpaxSpaceOutlineButton(label: label, onPressed: onPressed),
-  );
-
-  Widget _input(String hint) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: TextField(
-      enabled: false,
-      decoration: InputDecoration(
-        hintText: hint,
-        filled: true,
-        fillColor: const Color(0xFF0B1119),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF29343F)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF29343F)),
-        ),
-      ),
-    ),
-  );
-
-  Widget _select(String title, String value, VoidCallback? onTap) => Column(
-    children: [
-      const Divider(height: 1),
-      KpaxSpaceRow(title: title, subtitle: value, onTap: onTap),
-    ],
-  );
-
-  Widget _switch(String title, bool value, ValueChanged<bool>? onChanged) =>
-      Column(
-        children: [
-          const Divider(height: 1),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 62),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(fontSize: 14, height: 1.5),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 62),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: KpaxSpaceTokens.foreground,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: onChanged,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 37,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: value
+                        ? KpaxSpaceTokens.toggleOn
+                        : KpaxSpaceTokens.toggleOff,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Align(
+                    alignment: value
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: value
+                            ? KpaxSpaceTokens.foreground
+                            : KpaxSpaceTokens.toggleKnobOff,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
-                  Switch(
-                    value: value,
-                    onChanged: onChanged,
-                    activeThumbColor: KpaxSpaceTokens.foreground,
-                    activeTrackColor: const Color(0xFF51747A),
-                    inactiveTrackColor: const Color(0xFF30373D),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      );
-
-  Widget _chips(String active) {
-    const modes = ['Выключен', 'Стандартный', 'Строгий'];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final mode in modes)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B1119),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: mode == active
-                      ? const Color(0xFF50717B)
-                      : const Color(0xFF29343F),
-                ),
-              ),
-              child: Text(
-                mode,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: mode == active
-                      ? KpaxSpaceTokens.accent
-                      : KpaxSpaceTokens.secondary,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// HTML `.chips button` / `.active`.
+class _HtmlChip extends StatelessWidget {
+  const _HtmlChip({
+    required this.label,
+    required this.active,
+    this.onTap,
+  });
+  final String label;
+  final bool active;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: KpaxSpaceTokens.panel,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active
+                ? KpaxSpaceTokens.chipActiveBorder
+                : KpaxSpaceTokens.hairline,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: active
+                ? KpaxSpaceTokens.accent
+                : KpaxSpaceTokens.secondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// HTML radio accent for server list.
+class _HtmlRadio extends StatelessWidget {
+  const _HtmlRadio({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? KpaxSpaceTokens.accent : KpaxSpaceTokens.hairline,
+          width: 2,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: KpaxSpaceTokens.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

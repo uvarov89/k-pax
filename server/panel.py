@@ -2359,11 +2359,20 @@ def new_verify_token() -> str:
     return secrets.token_urlsafe(18)
 
 
-def create_app_login(user_id: int, *, code_hash: str = "") -> tuple[str, str]:
+def create_app_login(
+    user_id: int, *, code_hash: str = "", ip: str = ""
+) -> tuple[str, str]:
     with LOCK:
         conn = db()
         try:
-            return app_login_security.issue(conn, brand_id(), int(user_id), code_hash, now_ts())
+            return app_login_security.issue(
+                conn,
+                brand_id(),
+                int(user_id),
+                code_hash,
+                now_ts(),
+                ip_hash=app_login_security.hash_ip(ip),
+            )
         finally:
             conn.close()
 
@@ -2433,10 +2442,13 @@ def consume_app_login(token: str) -> tuple[str, dict]:
         if user is None or not int(user["verified"] or 0) or not int(user["active"] or 0):
             conn.close()
             return "pending", {"status": "pending"}
-        conn.execute(
-            "UPDATE app_login SET consumed_at=? WHERE token=? AND brand=?",
+        cur = conn.execute(
+            "UPDATE app_login SET consumed_at=? WHERE token=? AND brand=? AND consumed_at=0",
             (now_ts(), token, brand_id()),
         )
+        if cur.rowcount != 1:
+            conn.close()
+            return "expired", {"status": "expired"}
         conn.commit()
         conn.close()
     return "ready", {
@@ -9631,7 +9643,9 @@ class Handler(BaseHTTPRequestHandler):
             email_code = new_email_code()
             code_hash = hash_verify_code(email_code)
         try:
-            session, mail_proof = create_app_login(int(user["id"]), code_hash=code_hash)
+            session, mail_proof = create_app_login(
+                int(user["id"]), code_hash=code_hash, ip=self.peer_ip()
+            )
         except app_login_security.LoginRateLimited:
             self.send_json(429, {"error": "Слишком много запросов входа. Попробуйте позже."})
             return
@@ -9697,7 +9711,14 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             conn = db()
             try:
-                result = app_login_security.verify_code(conn, brand_id(), session, supplied_hash, now_ts())
+                result = app_login_security.verify_code(
+                    conn,
+                    brand_id(),
+                    session,
+                    supplied_hash,
+                    now_ts(),
+                    ip_hash=app_login_security.hash_ip(self.peer_ip()),
+                )
             finally:
                 conn.close()
         if result == "expired":

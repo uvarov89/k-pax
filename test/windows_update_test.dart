@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/core/services/windows_update.dart';
 
 void main() {
@@ -64,11 +65,20 @@ void main() {
         'https://github.com/uvarov89/k-pax/releases/download/v1.0.81-windows/K-Pax-Setup-1.0.81.exe';
     const cdn =
         'https://release-assets.githubusercontent.com/github-production-release-asset/1234/abcd?sp=r';
+    const objectsCdn =
+        'https://objects.githubusercontent.com/github-production-release-asset/1234/abcd';
 
     expect(
       isTrustedWindowsSetupRedirectChain(
         Uri.parse(githubExe),
         [Uri.parse(cdn)],
+      ),
+      isTrue,
+    );
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse(githubExe),
+        [Uri.parse(objectsCdn)],
       ),
       isTrue,
     );
@@ -86,6 +96,41 @@ void main() {
       isTrustedWindowsSetupRedirectChain(
         Uri.parse(githubExe),
         [Uri.parse('https://evil.example/github-production-release-asset/1/2')],
+      ),
+      isFalse,
+    );
+    // Cross-brand payload rejected for K-Pax.
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse(
+          'https://github.com/uvarov89/k-pax/releases/download/v1.0.81-xplm-windows/X-Plm-Setup-1.0.81.exe',
+        ),
+        [Uri.parse(cdn)],
+      ),
+      isFalse,
+    );
+  });
+
+  test('X-Plm Windows accepts its CDN release and rejects K-Pax payloads', () {
+    AppBrand.debugReset(AppBrand.xplm);
+    addTearDown(() => AppBrand.debugReset(AppBrand.kpax));
+    const cdn =
+        'https://release-assets.githubusercontent.com/github-production-release-asset/7890/efgh';
+    const xplmExe =
+        'https://github.com/uvarov89/k-pax/releases/download/v1.0.81-xplm-windows/X-Plm-Setup-1.0.81.exe';
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse('https://x-plm.online/download/windows'),
+        [Uri.parse(xplmExe), Uri.parse(cdn)],
+      ),
+      isTrue,
+    );
+    expect(
+      isTrustedWindowsSetupRedirectChain(
+        Uri.parse(
+          'https://github.com/uvarov89/k-pax/releases/download/v1.0.81-windows/K-Pax-Setup-1.0.81.exe',
+        ),
+        [Uri.parse(cdn)],
       ),
       isFalse,
     );

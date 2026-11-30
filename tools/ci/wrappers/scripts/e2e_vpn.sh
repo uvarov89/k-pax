@@ -161,25 +161,47 @@ run_path() {
   return 1
 }
 
-FRONT_HOST="${E2E_FRONT_HOST:-}"
-FRONT_SNI="${E2E_FRONT_SNI:-}"
-FRONT_PBK="${E2E_FRONT_PBK}"
-FRONT_SID="${E2E_FRONT_SID}"
+# RU / RU2 must stay distinct (P0.1). Legacy E2E_FRONT_* aliases map to RU only.
+RU_HOST="${E2E_RU_HOST:-${E2E_FRONT_HOST:-}}"
+RU_SNI="${E2E_RU_SNI:-${E2E_FRONT_SNI:-}}"
+RU_PBK="${E2E_RU_PBK:-${E2E_FRONT_PBK:-}}"
+RU_SID="${E2E_RU_SID:-${E2E_FRONT_SID:-}}"
+RU2_HOST="${E2E_RU2_HOST:-}"
+RU2_SNI="${E2E_RU2_SNI:-}"
+RU2_PBK="${E2E_RU2_PBK:-}"
+RU2_SID="${E2E_RU2_SID:-}"
 
-# Required RF fronts: DE + FI. PL is required for honest overall status.
-run_path "front-de:${FRONT_HOST}:2443" "$FRONT_HOST" 2443 "$FRONT_SNI" "$FRONT_PBK" "$FRONT_SID" "${E2E_EXPECT_DE_IP:-}" 1 || true
-run_path "front-fi:${FRONT_HOST}:2444" "$FRONT_HOST" 2444 "$FRONT_SNI" "$FRONT_PBK" "$FRONT_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
-run_path "front-pl:${FRONT_HOST}:2445" "$FRONT_HOST" 2445 "$FRONT_SNI" "$FRONT_PBK" "$FRONT_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
+if [[ -z "$RU_HOST" || -z "$RU_SNI" || -z "$RU_PBK" || -z "$RU_SID" ]]; then
+  echo "TOOL_FAIL RU front Reality params missing"
+  TOOL_FAIL=1
+fi
+if [[ -z "$RU2_HOST" || -z "$RU2_SNI" || -z "$RU2_PBK" || -z "$RU2_SID" ]]; then
+  echo "TOOL_FAIL RU2 front Reality params missing (refusing to collapse into RU)"
+  TOOL_FAIL=1
+fi
+if [[ -n "$RU_HOST" && -n "$RU2_HOST" && "$RU_HOST" == "$RU2_HOST" ]]; then
+  echo "TOOL_FAIL RU and RU2 hosts identical — cannot distinguish fronts"
+  TOOL_FAIL=1
+fi
 
-# Required direct exits — individual keys and expected egress required.
-run_path "direct-de:${E2E_DE_HOST:-}:443" "${E2E_DE_HOST:-}" 443 "${E2E_DE_SNI:-}" "${E2E_DE_PBK:-}" "${E2E_DE_SID:-}" "${E2E_EXPECT_DE_IP:-}" 1 || true
-run_path "direct-fi:${E2E_FI_HOST:-}:443" "${E2E_FI_HOST:-}" 443 "${E2E_FI_SNI:-}" "${E2E_FI_PBK:-}" "${E2E_FI_SID:-}" "${E2E_EXPECT_FI_IP:-}" 1 || true
-run_path "direct-pl:${E2E_PL_HOST:-}:443" "${E2E_PL_HOST:-}" 443 "${E2E_PL_SNI:-}" "${E2E_PL_PBK:-}" "${E2E_PL_SID:-}" "${E2E_EXPECT_PL_IP:-}" 1 || true
+# Required matrix per exit: direct + ru + ru2 SoftProbe with matching egress IP.
+run_path "ru-de" "$RU_HOST" 2443 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_DE_IP:-}" 1 || true
+run_path "ru-fi" "$RU_HOST" 2444 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
+run_path "ru-pl" "$RU_HOST" 2445 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
+run_path "ru2-de" "$RU2_HOST" 2443 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_DE_IP:-}" 1 || true
+run_path "ru2-fi" "$RU2_HOST" 2444 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
+run_path "ru2-pl" "$RU2_HOST" 2445 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
+
+run_path "direct-de" "${E2E_DE_HOST:-}" 443 "${E2E_DE_SNI:-}" "${E2E_DE_PBK:-}" "${E2E_DE_SID:-}" "${E2E_EXPECT_DE_IP:-}" 1 || true
+run_path "direct-fi" "${E2E_FI_HOST:-}" 443 "${E2E_FI_SNI:-}" "${E2E_FI_PBK:-}" "${E2E_FI_SID:-}" "${E2E_EXPECT_FI_IP:-}" 1 || true
+run_path "direct-pl" "${E2E_PL_HOST:-}" 443 "${E2E_PL_SNI:-}" "${E2E_PL_PBK:-}" "${E2E_PL_SID:-}" "${E2E_EXPECT_PL_IP:-}" 1 || true
 
 echo "=== node status map ==="
-for k in "${!NODE_STATUS[@]}"; do
+declare -a STATUS_PAIRS=()
+for k in $(printf '%s\n' "${!NODE_STATUS[@]}" | sort); do
   echo "  $k -> ${NODE_STATUS[$k]}"
-done | sort
+  STATUS_PAIRS+=("${k}=${NODE_STATUS[$k]}")
+done
 
 # Inline recent fail logs so Actions viewers need no ZIP
 echo "=== recent e2e fail logs (redacted, inline) ==="
@@ -195,21 +217,29 @@ if [[ -d "$LOG_DIR" ]]; then
   fi
 fi
 
-# All six configured paths must pass. Partial fleet health is not overall OK.
+# Nine labeled paths (3 exits × direct+ru+ru2). Partial / collapsed fronts ≠ OK.
 if [[ "$TOOL_FAIL" -ne 0 ]]; then
   echo "STATUS=FAIL"
   echo "CLASS=TOOL"
   echo "DONE"
   exit 1
 fi
-if [[ "$VPN_FAIL" -ne 0 || "${#NODE_STATUS[@]}" -ne 6 ]] || ! all_routes_ok "${NODE_STATUS[@]}"; then
+MATRIX_OK=1
+for target in de fi pl; do
+  if ! required_front_matrix_ok "$target" "${STATUS_PAIRS[@]}"; then
+    echo "E2E_FAIL matrix incomplete or failed for target=$target"
+    MATRIX_OK=0
+  fi
+done
+if [[ "$VPN_FAIL" -ne 0 || "$MATRIX_OK" -ne 1 ]]; then
   echo "STATUS=FAIL"
   echo "CLASS=VPN"
-  echo "E2E_FAIL one or more required paths failed"
+  echo "E2E_FAIL one or more required RU/RU2/direct paths failed"
   echo "DONE"
   exit 1
 fi
 echo "STATUS=OK"
 echo "CLASS=VPN"
 echo "PL_PATH=OK"
+echo "RU_RU2_DISTINGUISHED=OK"
 echo "DONE"

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/app/brand/brand_logo.dart';
 import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 import 'package:pulse_vpn/app/theme/xplm_colors.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
@@ -235,7 +236,98 @@ class AboutScreen extends StatelessWidget {
     if (AppBrand.current.isXplm) {
       return XplmHtmlPage(title: s.about, child: scaffold.body!);
     }
-    return NordBackground(child: scaffold);
+    // K-Pax: match Full-Review about — hero + flat rows, no Nord cards.
+    return Theme(
+      data: KpaxSpaceTokens.theme,
+      child: NordBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(s.about),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, size: 25),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+            children: [
+              const Text(
+                'K-Pax',
+                style: TextStyle(
+                  fontSize: 40,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -1,
+                ),
+              ),
+              Text(
+                s.isRu ? 'Защищённое соединение' : 'Private connection',
+                style: const TextStyle(
+                  color: KpaxSpaceTokens.secondary,
+                  height: 2.5,
+                ),
+              ),
+              const Divider(height: 1),
+              FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, snapshot) {
+                  final version = snapshot.data?.version ?? '—';
+                  final build = snapshot.data?.buildNumber ?? '';
+                  final label = build.isEmpty ? version : '$version ($build)';
+                  return KpaxSpaceRow(
+                    title: s.version,
+                    subtitle: label,
+                    trailing: const SizedBox.shrink(),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              if (AppBrand.current.isXplm ||
+                  (!kIsWeb && (Platform.isWindows || Platform.isAndroid)))
+                KpaxSpaceRow(
+                  title: AppDistribution.updatesViaStore
+                      ? s.openInPlayStore
+                      : s.checkUpdates,
+                  onTap: () => checkForAppUpdate(context, manual: true),
+                ),
+              const Divider(height: 1),
+              KpaxSpaceRow(
+                title: s.terms,
+                subtitle: '${AppBrand.current.host}/terms',
+                onTap: () => launchUrl(
+                  Uri.parse(AppBrand.current.termsUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              const Divider(height: 1),
+              KpaxSpaceRow(
+                title: s.privacy,
+                subtitle: '${AppBrand.current.host}/privacy',
+                onTap: () => launchUrl(
+                  Uri.parse(AppBrand.current.privacyUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              const Divider(height: 1),
+              KpaxSpaceRow(
+                title: s.support,
+                subtitle: AppBrand.current.supportEmail,
+                onTap: () {
+                  final channel = AppBrand.current.channelUrl;
+                  final uri = channel != null
+                      ? Uri.parse(channel)
+                      : Uri(
+                          scheme: 'mailto',
+                          path: AppBrand.current.supportEmail,
+                        );
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

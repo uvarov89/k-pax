@@ -12,13 +12,13 @@ import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/server_location.dart';
+import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'package:pulse_vpn/features/account/account_screen.dart';
 import 'package:pulse_vpn/features/home/onboarding_screen.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/settings/about_screen.dart';
-import 'package:pulse_vpn/features/settings/settings_screen.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_home_details.dart';
 import 'package:pulse_vpn/features/settings/app_update_prompt.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
@@ -72,9 +72,14 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   }
 
   Future<void> _openAccountDetails() {
-    return Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Theme(
+          data: KpaxSpaceTokens.theme,
+          child: const AccountScreen(),
+        ),
+      ),
+    );
   }
 
   Future<void> _onPrimaryPressed(VpnController controller) async {
@@ -454,9 +459,9 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
                     'Диагностика',
                     style: TextStyle(
                       fontFamily: KpaxSpaceTokens.font,
-                      fontSize: 30,
-                      height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 28,
+                      height: 1.3,
+                      fontWeight: FontWeight.w500,
                       letterSpacing: -.8,
                       color: KpaxSpaceTokens.foreground,
                     ),
@@ -467,7 +472,7 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
                     style: const TextStyle(
                       fontFamily: KpaxSpaceTokens.font,
                       color: KpaxSpaceTokens.secondary,
-                      fontSize: 13,
+                      fontSize: 15,
                       height: 1.5,
                     ),
                   ),
@@ -503,13 +508,23 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
     final platform = Theme.of(context).platform;
     if (platform == TargetPlatform.windows) {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const WindowsSplitScreen()),
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(
+            data: KpaxSpaceTokens.theme,
+            child: const WindowsSplitScreen(),
+          ),
+        ),
       );
       return;
     }
     if (platform == TargetPlatform.android) {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const SplitTunnelScreen()),
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(
+            data: KpaxSpaceTokens.theme,
+            child: const SplitTunnelScreen(),
+          ),
+        ),
       );
       return;
     }
@@ -523,6 +538,125 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openTraffic(VpnController controller) {
+    final ru = controller.strings.isRu;
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Theme(
+          data: KpaxSpaceTokens.theme,
+          child: Consumer<VpnController>(
+            builder: (context, c, _) => Scaffold(
+              body: KpaxEarthBackground(
+                home: false,
+                child: SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                    children: [
+                      Text(
+                        ru ? 'Статистика' : 'Statistics',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -.8,
+                        ),
+                      ),
+                      Text(
+                        ru ? 'Текущее соединение' : 'Current session',
+                        style: const TextStyle(
+                          color: KpaxSpaceTokens.secondary,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        c.sessionLabel,
+                        style: const TextStyle(
+                          fontSize: 40,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: -1,
+                        ),
+                      ),
+                      Text(
+                        ru ? 'Длительность сессии' : 'Session duration',
+                        style: const TextStyle(
+                          color: KpaxSpaceTokens.secondary,
+                          height: 2.5,
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      KpaxSpaceRow(
+                        title: ru ? 'Трафик' : 'Traffic',
+                        subtitle: c.trafficStatsLabel,
+                        trailing: const SizedBox.shrink(),
+                      ),
+                      const Divider(height: 1),
+                      const SizedBox(height: 15),
+                      Text(
+                        ru
+                            ? 'Числа берутся из текущего контроллера соединения.'
+                            : 'Values come from the live connection controller.',
+                        style: const TextStyle(
+                          color: KpaxSpaceTokens.secondary,
+                          fontSize: 12,
+                          height: 1.85,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      KpaxSpaceOutlineButton(
+                        label: ru ? 'Назад' : 'Back',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAlwaysOn(VpnController controller) async {
+    final ru = controller.strings.isRu;
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        await const MethodChannel('kpax/android')
+            .invokeMethod<bool>('openVpnSettings');
+        return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Theme(
+        data: KpaxSpaceTokens.theme,
+        child: AlertDialog(
+          title: const Text('Always-on VPN'),
+          content: Text(
+            ru
+                ? 'Откройте системные настройки VPN устройства и включите Always-on для K-Pax.'
+                : 'Open the device VPN settings and enable Always-on for K-Pax.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(ru ? 'Понятно' : 'Got it'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _quitWindows(VpnController controller) async {
+    if (controller.connectionState != VpnConnectionState.disconnected &&
+        controller.connectionState != VpnConnectionState.disconnecting) {
+      await controller.disconnect();
+    }
+    await SystemNavigator.pop();
   }
 
   KpaxSpacePhase _phaseFor(VpnController controller) {
@@ -664,9 +798,16 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
           ? '${AppBrand.current.priceRub} ₽ / 30 дней'
           : '',
       autoConnect: controller.appSettings.autoConnectOnLaunch,
+      autoConnectWifi: controller.appSettings.autoConnectOnWifi,
+      autoConnectMobile: controller.appSettings.autoConnectOnMobile,
+      launchAtLogin: controller.appSettings.launchAtLogin,
+      rememberLastCountry: controller.appSettings.rememberLastCountry,
+      diagnosticsEnabled: controller.appSettings.diagnosticsEnabled,
       notifications: controller.appSettings.notificationsEnabled,
       language: language,
       english: !controller.strings.isRu,
+      isWindows: !kIsWeb && Platform.isWindows,
+      isAndroid: !kIsWeb && Platform.isAndroid,
       statusLabel: controller.strings.isRu ? '' : controller.statusLine,
       primaryLabel: controller.strings.isRu ? '' : controller.isBusy
           ? controller.strings.cancel
@@ -677,6 +818,15 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
                 ? 'Продлить подписку'
                 : 'Renew subscription')
           : controller.strings.connect,
+      splitSubtitle: controller.strings.splitSubtitle(
+        switch (controller.appSettings.splitTunnelMode) {
+          SplitTunnelMode.allApps => controller.strings.splitModeAll,
+          SplitTunnelMode.excludeSelected =>
+            controller.strings.splitModeExclude,
+          SplitTunnelMode.includeOnly => controller.strings.splitModeInclude,
+        },
+        controller.appSettings.splitTunnelPackages.length,
+      ),
     );
 
     final actions = KpaxSpaceActions(
@@ -690,14 +840,7 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
         await controller.setUserMode(AppUserMode.pro);
         if (mounted) await showProSettingsSheet(context);
       },
-      onTraffic: () => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (context) => Consumer<VpnController>(builder: (context, c, _) =>
-          Scaffold(appBar: AppBar(title: Text(c.strings.isRu ? 'Статистика' : 'Statistics')),
-            body: ListView(padding: const EdgeInsets.all(24), children: [
-              Text(c.sessionLabel, style: const TextStyle(fontSize: 40)),
-              const Divider(), Text(c.trafficStatsLabel),
-            ]))),
-      )),
+      onTraffic: () => _openTraffic(controller),
       onDevices: signedIn
           ? () => _openDevices(controller)
           : _openAccountDetails,
@@ -707,24 +850,46 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       onAutoConnect: (value) => controller.updateAppSettings(
         controller.appSettings.copyWith(autoConnectOnLaunch: value),
       ),
+      onAutoConnectWifi: (value) => controller.updateAppSettings(
+        controller.appSettings.copyWith(autoConnectOnWifi: value),
+      ),
+      onAutoConnectMobile: (value) => controller.updateAppSettings(
+        controller.appSettings.copyWith(autoConnectOnMobile: value),
+      ),
+      onLaunchAtLogin: (value) => controller.updateAppSettings(
+        controller.appSettings.copyWith(launchAtLogin: value),
+      ),
+      onRememberLastCountry: (value) => controller.updateAppSettings(
+        controller.appSettings.copyWith(rememberLastCountry: value),
+      ),
+      onDiagnosticsEnabled: (value) => controller.updateAppSettings(
+        controller.appSettings.copyWith(diagnosticsEnabled: value),
+      ),
       onNotifications: (value) => controller.updateAppSettings(
         controller.appSettings.copyWith(notificationsEnabled: value),
       ),
       onSplitTunnel: () => _openSplitTunnel(controller),
+      onAlwaysOn: () => _openAlwaysOn(controller),
       onLanguage: () => _showLanguagePicker(controller),
       onDiagnostics: () => _showDiagnosticsSheet(controller),
-      onAbout: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const AboutScreen())),
+      onAbout: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Theme(
+            data: KpaxSpaceTokens.theme,
+            child: const AboutScreen(),
+          ),
+        ),
+      ),
+      onQuit: (!kIsWeb && Platform.isWindows)
+          ? () => _quitWindows(controller)
+          : null,
     );
 
+    // Gear opens the in-shell Settings page that mirrors the HTML review.
     final child = KpaxSpaceUi(
       data: data,
       actions: actions,
       homeDetails: KpaxSpaceHomeDetails(onAccount: _openAccountDetails),
-      onOpenSettings: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
     );
     if (!kIsWeb && Platform.isWindows) {
       return ColoredBox(

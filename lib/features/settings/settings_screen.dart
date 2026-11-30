@@ -21,6 +21,7 @@ import 'package:pulse_vpn/features/paywall/paywall_screen.dart';
 import 'package:pulse_vpn/features/settings/split_tunnel_screen.dart';
 import 'package:pulse_vpn/features/settings/windows_split_screen.dart';
 import 'package:pulse_vpn/features/settings/about_screen.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 import 'xplm_security_screen.dart';
 
@@ -480,7 +481,10 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     if (xplm) return XplmHtmlPage(title: s.settings, child: scaffold.body!);
-    return NordBackground(child: scaffold);
+    return Theme(
+      data: KpaxSpaceTokens.theme,
+      child: NordBackground(child: scaffold),
+    );
   }
 
   Future<void> _showAlwaysOnHelp(

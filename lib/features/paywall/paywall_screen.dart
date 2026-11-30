@@ -9,6 +9,7 @@ import 'package:pulse_vpn/app/theme/app_layout.dart';
 import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
 import 'package:pulse_vpn/app/theme/xplm_colors.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 import 'package:pulse_vpn/features/xplm/widgets/xplm_html_widgets.dart';
 
 class PaywallScreen extends StatelessWidget {
@@ -166,6 +167,12 @@ class PaywallScreen extends StatelessWidget {
             ),
     );
     if (embeddedInShell) return scaffold;
+    if (!AppBrand.current.isXplm) {
+      return Theme(
+        data: KpaxSpaceTokens.theme,
+        child: NordBackground(child: scaffold),
+      );
+    }
     return NordBackground(child: scaffold);
   }
 }

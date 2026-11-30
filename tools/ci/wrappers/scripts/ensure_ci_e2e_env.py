@@ -71,6 +71,7 @@ def main() -> None:
 
     by_id = {n["id"]: n for n in cfg.get("nodes") or []}
     ru = by_id.get("ru") or {}
+    ru2 = by_id.get("ru2") or {}
     de = by_id.get("de") or {}
     fi = by_id.get("fi") or {}
     pl = by_id.get("pl") or {}
@@ -82,14 +83,33 @@ def main() -> None:
                 return v
         return ""
 
+    # Primary RU front (legacy E2E_FRONT_* aliases kept for older e2e scripts).
+    ru_host = req(ru, "self_domain", "host")
+    ru_sni = req(ru, "reality_sni", "self_domain", "host")
+    ru_pbk = req(ru, "pbk")
+    ru_sid = req(ru, "sid")
+    ru2_host = req(ru2, "self_domain", "host")
+    ru2_sni = req(ru2, "reality_sni", "self_domain", "host")
+    ru2_pbk = req(ru2, "pbk")
+    ru2_sid = req(ru2, "sid")
+
     lines = [
         f"E2E_PUBLIC_ID={PUBLIC_ID}",
         f"E2E_UUID={uid}",
-        # Front Reality (required for RF path)
-        f"E2E_FRONT_HOST={req(ru, 'self_domain', 'host')}",
-        f"E2E_FRONT_SNI={req(ru, 'reality_sni', 'self_domain', 'host')}",
-        f"E2E_FRONT_PBK={req(ru, 'pbk')}",
-        f"E2E_FRONT_SID={req(ru, 'sid')}",
+        # RU front Reality (required). E2E_FRONT_* = alias of RU for compat.
+        f"E2E_RU_HOST={ru_host}",
+        f"E2E_RU_SNI={ru_sni}",
+        f"E2E_RU_PBK={ru_pbk}",
+        f"E2E_RU_SID={ru_sid}",
+        f"E2E_FRONT_HOST={ru_host}",
+        f"E2E_FRONT_SNI={ru_sni}",
+        f"E2E_FRONT_PBK={ru_pbk}",
+        f"E2E_FRONT_SID={ru_sid}",
+        # RU2 front Reality — distinct host/keys; never collapse into RU.
+        f"E2E_RU2_HOST={ru2_host}",
+        f"E2E_RU2_SNI={ru2_sni}",
+        f"E2E_RU2_PBK={ru2_pbk}",
+        f"E2E_RU2_SID={ru2_sid}",
         # Direct exits — individual keys only (empty = skip, never borrow front keys)
         f"E2E_DE_HOST={req(de, 'host')}",
         f"E2E_DE_SNI={req(de, 'reality_sni', 'self_domain')}",
@@ -108,9 +128,33 @@ def main() -> None:
         f"E2E_EXPECT_FI_IP={req(fi, 'host')}",
         f"E2E_EXPECT_PL_IP={req(pl, 'host')}",
     ]
-    missing = [ln.split("=", 1)[0] for ln in lines if ln.endswith("=") and ln.startswith("E2E_FRONT_")]
-    if missing:
-        print("STATUS=FAIL missing front Reality fields", ",".join(missing))
+    missing_ru = [
+        name
+        for name, val in (
+            ("E2E_RU_HOST", ru_host),
+            ("E2E_RU_SNI", ru_sni),
+            ("E2E_RU_PBK", ru_pbk),
+            ("E2E_RU_SID", ru_sid),
+        )
+        if not val
+    ]
+    missing_ru2 = [
+        name
+        for name, val in (
+            ("E2E_RU2_HOST", ru2_host),
+            ("E2E_RU2_SNI", ru2_sni),
+            ("E2E_RU2_PBK", ru2_pbk),
+            ("E2E_RU2_SID", ru2_sid),
+        )
+        if not val
+    ]
+    if missing_ru:
+        print("STATUS=FAIL missing RU front Reality fields", ",".join(missing_ru))
+        conn.close()
+        raise SystemExit(1)
+    if missing_ru2:
+        print("STATUS=FAIL missing RU2 front Reality fields", ",".join(missing_ru2))
+        conn.close()
         raise SystemExit(1)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     OUT.chmod(0o600)
@@ -118,6 +162,7 @@ def main() -> None:
 
     # Best-effort: remind operator to sync UUID onto fronts/exits
     print("STATUS=OK next: sync CI-E2E uuid onto enabled nodes (kpax-ci sync-users / panel user sync)")
+    conn.close()
 
 
 if __name__ == "__main__":

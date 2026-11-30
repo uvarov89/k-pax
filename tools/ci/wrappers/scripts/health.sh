@@ -29,6 +29,10 @@ case "$ROLE" in
     tcp 195.133.45.167 2443 ru2443
     tcp 195.133.45.167 2444 ru2444
     tcp 195.133.45.167 2445 ru2445
+    # RU2 is a separate front — do not treat RU TCP as covering RU2.
+    tcp 152.228.112.142 2443 ru2-2443
+    tcp 152.228.112.142 2444 ru2-2444
+    tcp 152.228.112.142 2445 ru2-2445
     if curl -fsS -m 5 http://127.0.0.1:8787/healthz >/dev/null; then
       echo "http healthz ok"
     else

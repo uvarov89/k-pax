@@ -1,8 +1,9 @@
 # Modernization #29 — local regression / security audit
 
-**Branch / tip:** `main` @ **`528089f`** (PR #77 merged; Orbit #86 included)  
+**Branch / tip:** `main` @ **`eb50e15`** (+ P0.1 RU/RU2 E2E distinction in flight)  
 **Date:** 2026-11-30  
-**Rollback:** client **v1.0.70** tags (`v1.0.70`, `v1.0.70-xplm`, `v1.0.70-windows`, `v1.0.70-xplm-windows`)
+**Rollback:** client **v1.0.70** tags (`v1.0.70`, `v1.0.70-xplm`, `v1.0.70-windows`, `v1.0.70-xplm-windows`)  
+**Out of scope:** P3.1 WG/AmneziaWG · P3.3 Family/Business · P3.4 macOS/Linux
 
 Status scale (honest): **1–2** = strong in-tree + automated tests · **3–4** = implemented, device/staging gated · **5–6** = partial · **7** = owner/device/money only.
 

@@ -25,7 +25,19 @@ Future<void> showProSettingsSheet(BuildContext context) {
 }
 
 class ProSettingsSheet extends StatelessWidget {
-  const ProSettingsSheet({super.key});
+  const ProSettingsSheet({
+    super.key,
+    this.embeddedInShell = false,
+    this.onOpenDns,
+    this.onOpenSplit,
+    this.onOpenPaywall,
+  });
+
+  /// When true, render as an in-shell page (no modal chrome / no Navigator.pop).
+  final bool embeddedInShell;
+  final VoidCallback? onOpenDns;
+  final VoidCallback? onOpenSplit;
+  final VoidCallback? onOpenPaywall;
 
   @override
   Widget build(BuildContext context) {
@@ -48,97 +60,49 @@ class ProSettingsSheet extends StatelessWidget {
         ? KpaxViewColors.textSecondary
         : KpaxViewColors.lightTextSecondary;
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-      ),
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(top: BorderSide(color: border)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: border,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    s.proMode,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: Icon(Icons.close, color: secondary),
-                ),
-              ],
-            ),
-          ),
-          if (locked)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Material(
-                color: KpaxViewColors.surface.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    openPaywall(context);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.lock_outline,
-                          color: KpaxViewColors.connecting,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s.proLockedHint,
-                            style: TextStyle(color: muted, fontSize: 13),
-                          ),
-                        ),
-                        Text(
-                          s.subscription,
-                          style: TextStyle(
-                            color: KpaxViewColors.accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          Flexible(
-            child: AbsorbPointer(
-              absorbing: locked,
-              child: Opacity(
-                opacity: locked ? 0.45 : 1,
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + bottom),
-                  shrinkWrap: true,
-                  children: [
+    void openDns() {
+      if (onOpenDns != null) {
+        onOpenDns!();
+        return;
+      }
+      if (!embeddedInShell) Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const DnsShieldScreen()),
+      );
+    }
+
+    void openSplit() {
+      if (onOpenSplit != null) {
+        onOpenSplit!();
+        return;
+      }
+      if (!embeddedInShell) Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => android
+              ? const SplitTunnelScreen()
+              : const WindowsSplitScreen(),
+        ),
+      );
+    }
+
+    void openPay() {
+      if (onOpenPaywall != null) {
+        onOpenPaywall!();
+        return;
+      }
+      if (!embeddedInShell) Navigator.of(context).pop();
+      openPaywall(context);
+    }
+
+    final list = AbsorbPointer(
+      absorbing: locked,
+      child: Opacity(
+        opacity: locked ? 0.45 : 1,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, embeddedInShell ? 8 : 0, 20, 16 + bottom),
+          shrinkWrap: !embeddedInShell,
+          children: [
                     _SectionLabel(s.protocol),
                     const SizedBox(height: 8),
                     _SegmentedChoices<TunnelProtocol>(
@@ -186,16 +150,7 @@ class ProSettingsSheet extends StatelessWidget {
                         title: s.splitTunneling,
                         subtitle: s.splitSoon,
                         trailing: Icon(Icons.chevron_right, color: muted),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => android
-                                  ? const SplitTunnelScreen()
-                                  : const WindowsSplitScreen(),
-                            ),
-                          );
-                        },
+                        onTap: openSplit,
                       ),
                     _SettingsTile(
                       title: s.killSwitch,
@@ -264,14 +219,7 @@ class ProSettingsSheet extends StatelessWidget {
                       title: 'DNS Shield',
                       subtitle: 'Opt-in tracker block · trusted networks',
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const DnsShieldScreen(),
-                          ),
-                        );
-                      },
+                      onTap: openDns,
                     ),
                     const SizedBox(height: 8),
                     _SectionLabel(s.ipv6),
@@ -352,8 +300,104 @@ class ProSettingsSheet extends StatelessWidget {
                   ],
                 ),
               ),
+            );
+
+    final lockedBanner = locked
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Material(
+              color: KpaxViewColors.surface.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: openPay,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        color: KpaxViewColors.connecting,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.proLockedHint,
+                          style: TextStyle(color: muted, fontSize: 13),
+                        ),
+                      ),
+                      Text(
+                        s.subscription,
+                        style: TextStyle(
+                          color: KpaxViewColors.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+
+    if (embeddedInShell) {
+      return ColoredBox(
+        color: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (lockedBanner != null) lockedBanner,
+            Expanded(child: list),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+      ),
+      decoration: BoxDecoration(
+        color: sheetBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: border,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.proMode,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: Icon(Icons.close, color: secondary),
+                ),
+              ],
+            ),
+          ),
+          if (lockedBanner != null) lockedBanner,
+          Flexible(child: list),
         ],
       ),
     );

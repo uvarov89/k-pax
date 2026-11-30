@@ -116,6 +116,7 @@ class KpaxSpaceCatalogBindings {
     this.onRemoveDevice,
     this.onRefreshDevices,
     this.legalBody,
+    this.liveBodyFor,
   });
 
   final KpaxSpaceData data;
@@ -145,6 +146,9 @@ class KpaxSpaceCatalogBindings {
   final VoidCallback? onRefreshDevices;
   /// Optional live LegalScreen content for the documents page only.
   final Widget? legalBody;
+  /// Live production body for interactive pages (pro/paywall/login/dns/split).
+  /// When non-null for [id], HTML mock blocks are not shown.
+  final Widget? Function(KpaxSpacePageId id)? liveBodyFor;
 }
 
 /// Renders one HTML screen by id — same blocks as Full-Review `render()`.
@@ -167,6 +171,44 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final live = bindings.liveBodyFor?.call(id);
+    if (live != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  id.title(english),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -.8,
+                    height: 1.3,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    id.subtitle(english),
+                    style: const TextStyle(
+                      color: KpaxSpaceTokens.secondary,
+                      fontSize: 13,
+                      height: 1.7,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: live),
+        ],
+      );
+    }
+
     final entry = kKpaxHtmlScreensRu[id.htmlKey]!;
     final blocks = (entry[2] as List).cast<List<Object?>>();
     final platform = bindings.data.isWindows

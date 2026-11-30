@@ -27,7 +27,7 @@ No `panel.py` / tariff / auth / subscription schema changes in this pack.
 
 | Field | Value |
 |-------|-------|
-| Intended `ref=` | `main` @ `528089f` (or later tip that still contains this wrappers tree) |
+| Intended `ref=` | `main` tip (wrappers tree unchanged since `528089f`; use `ref=main` or explicit SHA) |
 | Local Git-Bash pack SHA-256 | `ed41f1d0571b5c1652b835c5d8a8c8021e38bf1745997d23b446cb5b25164dbe` |
 | Validate | `bash tools/ci/_pack_wrappers_digest.sh` → `STATUS=OK` |
 | **Use at install** | Digest printed by the Wrappers update Actions job (`WRAPPERS_DIGEST=…`) |

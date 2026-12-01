@@ -11530,14 +11530,13 @@ def bot_send_link(chat_id: int, sender: dict) -> None:
         return
     contact = str(user["contact"] or "")
     channel = "telegram" if contact.startswith("@") else "email"
-    # Email accounts restored via the bot still use the telegram restore throttle key.
+    # Always re-show the subscription link (lost-link recovery). Throttle only
+    # affects restore_log accounting — never blocks the «🔗 Ссылка» button.
     restore_channel_name = "telegram"
-    if not restore_allowed(contact, restore_channel_name):
-        telegram_reply(chat_id, "Ссылка уже отправлена. Подождите и напишите ещё раз.", MAIN_KEYBOARD)
-        return
     bind_telegram_chat_id(int(user["id"]), chat_id)
     telegram_reply(chat_id, access_message(user), MAIN_KEYBOARD)
-    note_restore(contact, restore_channel_name)
+    if restore_allowed(contact, restore_channel_name):
+        note_restore(contact, restore_channel_name)
     print("restored", user["public_id"], channel, "via-bot", flush=True)
 
 

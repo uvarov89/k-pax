@@ -16,7 +16,7 @@ try {
     }
 
     $manifest = Get-Content 'pubspec.yaml' -Raw
-    if ($manifest -notmatch '(?m)^version:\s*2\.0\.5\+206\s*$') {
+    if ($manifest -notmatch '(?m)^version:\s*2\.0\.6\+206\s*$') {
         throw 'Expected pubspec.yaml version 2.0.6+206. Update source before release.'
     }
 

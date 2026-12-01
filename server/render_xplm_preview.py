@@ -69,7 +69,7 @@ def render(server: Path, output: Path) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             document = panel.rebrand(payload.decode('utf-8'))
             if relative == 'status/index.html':
-                document = document.replace('Сервис в порядке', 'Локальное превью статуса').replace('Подключения работают.', 'Рабочие серверы в этом превью не проверяются. После публикации здесь будет действующая страница состояния.')
+                document = document.replace('работает в штатном режиме', 'Локальное превью статуса').replace('Все серверы доступны.', 'Рабочие серверы в этом превью не проверяются. После публикации здесь будет действующая страница состояния.')
             path.write_text(document, encoding='utf-8')
     shutil.copy2(server/'assets/xplm-mark.svg', output/'logo.svg')
     for folder in ['assets', 'fonts']:

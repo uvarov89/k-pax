@@ -4595,9 +4595,9 @@ def network_status_message() -> str:
     up, down, rows = _exit_health_snapshot()
     headline, note = public_status_phrases(up, down, bool(rows))
     lines = ["Статус: %s" % headline, note, ""]
-    for title, fresh, online in rows:
+    for title, fresh, _online in rows:
         if fresh:
-            lines.append("✅ %s — работает (%d онлайн)" % (title, online))
+            lines.append("✅ %s — работает" % title)
         else:
             lines.append("❌ %s — недоступен / нет свежих данных" % title)
     lines.append("")
@@ -4611,11 +4611,9 @@ def public_status_page() -> tuple[int, str, bytes]:
     up, down, rows = _exit_health_snapshot()
     title, text = public_status_phrases(up, down, bool(rows))
     country_bits = []
-    for name, fresh, online in rows:
+    for name, fresh, _online in rows:
         if fresh:
-            country_bits.append(
-                "<li>✓ %s — работает (%d онлайн)</li>" % (html.escape(name), online)
-            )
+            country_bits.append("<li>✓ %s — работает</li>" % html.escape(name))
         else:
             country_bits.append("<li>× %s — недоступен</li>" % html.escape(name))
     countries = (

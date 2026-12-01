@@ -4608,33 +4608,20 @@ def network_status_message() -> str:
 
 
 def public_status_page() -> tuple[int, str, bytes]:
+    # Public page: aggregate only — no country/server names (those stay in the bot).
     up, down, rows = _exit_health_snapshot()
     title, text = public_status_phrases(up, down, bool(rows))
-    country_bits = []
-    for name, fresh, _online in rows:
-        if fresh:
-            country_bits.append("<li>✓ %s — работает</li>" % html.escape(name))
-        else:
-            country_bits.append("<li>× %s — недоступен</li>" % html.escape(name))
-    countries = (
-        "<ul class='status-nodes' style='list-style:none;padding:0;margin:1rem 0;line-height:1.7'>%s</ul>"
-        % "".join(country_bits)
-        if country_bits
-        else ""
-    )
     body = """
 <section class="support paypage">
 <h1>Статус</h1>
 <p class="payfigure">%s</p>
 <p>%s</p>
-%s
-<p class="muted">Обновляется автоматически. Адреса серверов не публикуем.</p>
+<p class="muted">Обновляется автоматически. Страны и адреса серверов здесь не показываем.</p>
 %s<p class="buyrow"><a class="restore" href="/">На главную</a></p>
 </section>
 """ % (
         html.escape(title),
         html.escape(text),
-        countries,
         '<p>О плановых работах и сбоях пишем в канале <a href="%s" rel="noopener">t.me/kpaxvpn</a>.</p>\n' % brand()["channel"]
         if brand().get("channel")
         else "",

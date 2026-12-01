@@ -85,9 +85,9 @@ class NetworkStatusMessageTests(unittest.TestCase):
         _code, _kind, html_doc = self.panel.public_status_page()
         page = html_doc.decode("utf-8")
         self.assertIn("частичный сбой (чиним)", page)
-        self.assertIn("Германия — работает", page)
-        self.assertNotIn("онлайн", page)
-        self.assertIn("Финляндия — недоступен", page)
+        self.assertNotIn("Германия", page)
+        self.assertNotIn("Финляндия", page)
+        self.assertNotIn("Болгария", page)
         self.assertNotIn("10.0.0.", page)
 
     def test_all_up_header(self):

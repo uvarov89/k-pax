@@ -74,7 +74,8 @@ class NetworkStatusMessageTests(unittest.TestCase):
         }
         text = self.panel.network_status_message()
         self.assertIn("частичный сбой (чиним)", text)
-        self.assertIn("✅ Германия — работает (12 онлайн)", text)
+        self.assertIn("✅ Германия — работает", text)
+        self.assertNotIn("онлайн", text)
         self.assertIn("❌ Финляндия — недоступен", text)
         self.assertIn("❌ Болгария — недоступен", text)
         self.assertNotIn("10.0.0.", text)
@@ -84,7 +85,8 @@ class NetworkStatusMessageTests(unittest.TestCase):
         _code, _kind, html_doc = self.panel.public_status_page()
         page = html_doc.decode("utf-8")
         self.assertIn("частичный сбой (чиним)", page)
-        self.assertIn("Германия — работает (12 онлайн)", page)
+        self.assertIn("Германия — работает", page)
+        self.assertNotIn("онлайн", page)
         self.assertIn("Финляндия — недоступен", page)
         self.assertNotIn("10.0.0.", page)
 

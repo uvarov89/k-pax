@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_catalog.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_icons.dart';
 
 /// Presentation only. Bind data/actions to the existing K-Pax controller.
 /// Do not wrap X-Plm in this theme or replace the production entrypoint.
@@ -451,10 +452,9 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: s.$4, shape: BoxShape.circle),
+              _StatusDot(
+                color: s.$4,
+                pulse: widget.data.phase == KpaxSpacePhase.connected,
               ),
               const SizedBox(width: 12),
               Flexible(
@@ -522,14 +522,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
               tooltip: 'Назад',
               padding: EdgeInsets.zero,
               onPressed: _back,
-              icon: const Text(
-                '←',
-                style: TextStyle(
-                  fontSize: 23,
-                  color: KpaxSpaceTokens.foreground,
-                  height: 1,
-                ),
-              ),
+              icon: KpaxSpaceIcons.back(),
             ),
           ),
         Expanded(
@@ -552,15 +545,7 @@ class _KpaxSpaceUiState extends State<KpaxSpaceUi> {
               tooltip: widget.data.english ? 'Settings' : 'Настройки',
               padding: EdgeInsets.zero,
               onPressed: () => go(KpaxSpacePageId.settings),
-              // HTML gear glyph.
-              icon: const Text(
-                '☷',
-                style: TextStyle(
-                  fontSize: 23,
-                  color: KpaxSpaceTokens.foreground,
-                  height: 1,
-                ),
-              ),
+              icon: KpaxSpaceIcons.menu(),
             ),
           ),
       ],
@@ -699,14 +684,7 @@ class KpaxSpaceRow extends StatelessWidget {
                     trailing!,
                   ] else if (chevron) ...[
                     const SizedBox(width: 10),
-                    const Text(
-                      '↗',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w400,
-                        color: KpaxSpaceTokens.secondary,
-                      ),
-                    ),
+                    KpaxSpaceIcons.arrowNe(size: 15),
                   ],
                 ],
               ),
@@ -786,40 +764,42 @@ class KpaxSpacePower extends StatelessWidget {
     button: true,
     label: label,
     enabled: onPressed != null,
+    // HTML `.power-area` is 174×174 with a 153px face — match Orbit render.
     child: SizedBox(
-      width: 184,
-      height: 184,
+      width: 174,
+      height: 174,
       child: _OrbitRing(
         connected: connected,
         busy: busy,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            color: const Color(0xA005080C),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              excludeFromSemantics: true,
-              child: Center(
-                // HTML `.power` uses the ⏻ glyph at 52px.
-                child: busy && !MediaQuery.disableAnimationsOf(context)
-                    ? const SizedBox(
-                        width: 34,
-                        height: 34,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.5,
-                          color: KpaxSpaceTokens.accent,
-                        ),
-                      )
-                    : const Text(
-                        '⏻',
-                        style: TextStyle(
-                          fontSize: 52,
-                          height: 1,
-                          color: KpaxSpaceTokens.foreground,
-                        ),
-                      ),
+        child: Center(
+          child: SizedBox(
+            width: 153,
+            height: 153,
+            child: Material(
+              color: const Color(0xB0050A0E),
+              shape: CircleBorder(
+                side: BorderSide(
+                  color: connected
+                      ? KpaxSpaceTokens.accent.withValues(alpha: 0.45)
+                      : const Color(0x6073808C),
+                ),
+              ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onPressed,
+                excludeFromSemantics: true,
+                child: Center(
+                  child: busy && !MediaQuery.disableAnimationsOf(context)
+                      ? const SizedBox(
+                          width: 34,
+                          height: 34,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            color: KpaxSpaceTokens.accent,
+                          ),
+                        )
+                      : KpaxSpaceIcons.power(size: 40, stroke: 1.8),
+                ),
               ),
             ),
           ),
@@ -849,7 +829,8 @@ class _OrbitRingState extends State<_OrbitRing>
         (widget.connected || widget.busy) &&
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.of(context);
-    final period = Duration(milliseconds: widget.busy ? 1500 : 7200);
+    // Connected: faster “fire” pulse; busy: ring sweep.
+    final period = Duration(milliseconds: widget.busy ? 1500 : 2400);
     if (animate && (!orbit.isAnimating || orbit.duration != period)) {
       orbit.duration = period;
       orbit.repeat();
@@ -892,36 +873,47 @@ class _PowerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
+    // HTML power-rings sit just outside the 153px face inside 174px area.
+    const outer = 86.0;
+    const mid = 80.0;
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0xFF657380);
-    canvas.drawCircle(c, 90, p);
-    canvas.drawCircle(c, 80, p..color = const Color(0xFF3B444D));
+      ..strokeWidth = 0.8
+      ..color = const Color(0xFF707D87);
+    canvas.drawCircle(c, outer, p);
+    canvas.drawCircle(c, mid, p..color = const Color(0xFF3B444D));
     if (connected) {
       final phase = orbit.value * 2 * math.pi;
+      // Same accent color, rhythmic “fire” pulse on the existing glow.
       final ember =
-          .55 * math.sin(phase * 5) +
-          .30 * math.sin(phase * 9) +
-          .15 * math.sin(phase * 14);
+          0.55 * math.sin(phase) +
+          0.30 * math.sin(phase * 2.2) +
+          0.15 * math.sin(phase * 3.7);
+      final pulse = (ember + 1) * 0.5; // 0..1
+      final glow = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10 + 6 * pulse
+        ..color = KpaxSpaceTokens.accent.withValues(alpha: 0.18 + 0.22 * pulse)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 + 6 * pulse);
+      canvas.drawCircle(c, outer, glow);
       final halo = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..color = KpaxSpaceTokens.accent.withValues(alpha: .62 + .09 * ember)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-      canvas.drawCircle(c, 89, halo);
+        ..strokeWidth = 4 + 3 * pulse
+        ..color = KpaxSpaceTokens.accent.withValues(alpha: 0.45 + 0.35 * pulse)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+      canvas.drawCircle(c, outer - 1, halo);
       canvas.drawCircle(
         c,
-        90,
+        outer,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = KpaxSpaceTokens.accent.withValues(alpha: .88),
+          ..strokeWidth = 1.6
+          ..color = KpaxSpaceTokens.accent.withValues(alpha: 0.75 + 0.2 * pulse),
       );
     }
     if (connected || busy) {
       final angle = orbit.value * 2 * math.pi - math.pi / 2;
-      final point = c + Offset(math.cos(angle), math.sin(angle)) * 90;
+      final point = c + Offset(math.cos(angle), math.sin(angle)) * outer;
       canvas.drawCircle(
         point,
         4,
@@ -931,14 +923,14 @@ class _PowerPainter extends CustomPainter {
       );
       canvas.drawCircle(point, 1.8, Paint()..color = KpaxSpaceTokens.accent);
       canvas.drawArc(
-        Rect.fromCircle(center: c, radius: 90),
+        Rect.fromCircle(center: c, radius: outer),
         angle - math.pi * .45,
         math.pi * .45,
         false,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
-          ..strokeWidth = 2
+          ..strokeWidth = 1.6
           ..color = KpaxSpaceTokens.accent,
       );
     }
@@ -947,6 +939,76 @@ class _PowerPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PowerPainter old) =>
       old.connected != connected || old.busy != busy;
+}
+
+class _StatusDot extends StatefulWidget {
+  const _StatusDot({required this.color, required this.pulse});
+  final Color color;
+  final bool pulse;
+  @override
+  State<_StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<_StatusDot>
+    with SingleTickerProviderStateMixin {
+  late final pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  void sync() {
+    final on =
+        widget.pulse &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.of(context);
+    if (on && !pulse.isAnimating) pulse.repeat(reverse: true);
+    if (!on) {
+      pulse.stop();
+      pulse.value = 0.6;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    sync();
+  }
+
+  @override
+  void didUpdateWidget(_StatusDot old) {
+    super.didUpdateWidget(old);
+    sync();
+  }
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: pulse,
+        builder: (context, _) {
+          final t = widget.pulse ? pulse.value : 1.0;
+          return Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: widget.color.withValues(alpha: 0.55 + 0.45 * t),
+              shape: BoxShape.circle,
+              boxShadow: widget.pulse
+                  ? [
+                      BoxShadow(
+                        color: widget.color.withValues(alpha: 0.25 + 0.35 * t),
+                        blurRadius: 4 + 4 * t,
+                      ),
+                    ]
+                  : null,
+            ),
+          );
+        },
+      );
 }
 
 class KpaxSpaceBottomNav extends StatelessWidget {
@@ -972,36 +1034,43 @@ class KpaxSpaceBottomNav extends StatelessWidget {
     child: Row(
       children: [
         for (final item in [
-          (KpaxSpaceTab.home, '⌂', (english ? 'Home' : 'Главная')),
-          (KpaxSpaceTab.servers, '◎', (english ? 'Servers' : 'Серверы')),
-          (KpaxSpaceTab.account, '♙', (english ? 'Account' : 'Аккаунт')),
+          (
+            KpaxSpaceTab.home,
+            english ? 'Home' : 'Главная',
+            (Color c) => KpaxSpaceIcons.home(size: 28, color: c),
+          ),
+          (
+            KpaxSpaceTab.servers,
+            english ? 'Servers' : 'Серверы',
+            (Color c) => KpaxSpaceIcons.servers(size: 28, color: c),
+          ),
+          (
+            KpaxSpaceTab.account,
+            english ? 'Account' : 'Аккаунт',
+            (Color c) => KpaxSpaceIcons.account(size: 28, color: c),
+          ),
         ])
           Expanded(
             child: Semantics(
               selected: highlightTab && tab == item.$1,
               button: true,
-              label: item.$3,
+              label: item.$2,
               child: InkWell(
                 onTap: () => onChanged(item.$1),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    item.$3(
+                      highlightTab && tab == item.$1
+                          ? KpaxSpaceTokens.accent
+                          : KpaxSpaceTokens.secondary,
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       item.$2,
                       style: TextStyle(
-                        fontSize: 21,
-                        height: 1.3,
-                        fontWeight: FontWeight.w400,
-                        color: highlightTab && tab == item.$1
-                            ? KpaxSpaceTokens.accent
-                            : KpaxSpaceTokens.secondary,
-                      ),
-                    ),
-                    Text(
-                      item.$3,
-                      style: TextStyle(
                         fontSize: 10,
-                        height: 2.2,
+                        height: 1.4,
                         fontWeight: FontWeight.w400,
                         color: highlightTab && tab == item.$1
                             ? KpaxSpaceTokens.accent
@@ -1123,14 +1192,7 @@ class KpaxSpaceFlag extends StatelessWidget {
     } else if (colors == null) {
       final iso = code.trim().toUpperCase();
       if (!RegExp(r'^[A-Z]{2}$').hasMatch(iso)) {
-        return const Text(
-          '◎',
-          style: TextStyle(
-            fontSize: 22,
-            color: KpaxSpaceTokens.accent,
-            height: 1,
-          ),
-        );
+        return KpaxSpaceIcons.autoSelect(size: 22);
       }
       return Text(
         String.fromCharCodes(iso.codeUnits.map((c) => 0x1F1E6 + c - 65)),

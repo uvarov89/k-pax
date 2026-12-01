@@ -51,35 +51,35 @@ PORT = 8787
 TRIAL_DAYS = 14
 REFERRAL_DAYS = 15
 HAPP_PROVIDER_ID = "07f8ajp6"
-# Updater pins: shell nav hotfix (no nested AppBar pop → black window).
+# Updater pins: Orbit UI polish (vector icons, power pulse, Windows quit).
 # Deploy panel ONLY after matching GitHub Release assets exist.
-WINDOWS_APP_VERSION = "2.0.5"
+WINDOWS_APP_VERSION = "2.0.6"
 # Public site links stay on k-pax.space; GitHub assets are for redirects + updater JSON.
 WINDOWS_APP_URL = "https://k-pax.space/download/windows"
 WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.5-windows/K-Pax-Setup-2.0.5.exe"
+    "v2.0.6-windows/K-Pax-Setup-2.0.6.exe"
 )
-# Android Orbit-aligned with Windows 2.0.5 (shell login + window/UI parity).
-ANDROID_APP_VERSION = "2.0.5"
+# Android Orbit-aligned with Windows 2.0.6.
+ANDROID_APP_VERSION = "2.0.6"
 ANDROID_APP_URL = "https://k-pax.space/download/android"
 ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.5/K-Pax-2.0.5.apk"
+    "v2.0.6/K-Pax-2.0.6.apk"
 )
-XPLM_ANDROID_APP_VERSION = "2.0.5"
+XPLM_ANDROID_APP_VERSION = "2.0.6"
 # Public download links stay on x-plm.online (no github.com/.../k-pax in UI).
 XPLM_ANDROID_APP_URL = "https://x-plm.online/download/android"
 XPLM_ANDROID_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.5-xplm/X-Plm-2.0.5.apk"
+    "v2.0.6-xplm/X-Plm-2.0.6.apk"
 )
-# Same Orbit line as K-Pax Windows (pubspec 2.0.5); sideload users on 1.0.x still upgrade.
-XPLM_WINDOWS_APP_VERSION = "2.0.5"
+# Same Orbit line as K-Pax Windows (pubspec 2.0.6); sideload users on 1.0.x still upgrade.
+XPLM_WINDOWS_APP_VERSION = "2.0.6"
 XPLM_WINDOWS_APP_URL = "https://x-plm.online/download/windows"
 XPLM_WINDOWS_APP_ASSET = (
     "https://github.com/uvarov89/k-pax/releases/download/"
-    "v2.0.5-xplm-windows/X-Plm-Setup-2.0.5.exe"
+    "v2.0.6-xplm-windows/X-Plm-Setup-2.0.6.exe"
 )
 GRPC_PORT = 8443
 GRPC_SERVICE = "kpax"

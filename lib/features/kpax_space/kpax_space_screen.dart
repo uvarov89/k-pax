@@ -606,7 +606,13 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
         controller.connectionState != VpnConnectionState.disconnecting) {
       await controller.disconnect();
     }
-    await SystemNavigator.pop();
+    // Windows close-to-tray: SystemNavigator.pop() only hides. Native quit exits.
+    const channel = MethodChannel('kpax/window');
+    try {
+      await channel.invokeMethod<void>('quit');
+    } catch (_) {
+      exit(0);
+    }
   }
 
   KpaxSpacePhase _phaseFor(VpnController controller) {

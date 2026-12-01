@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_html_data.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_icons.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 
 /// All 19 screens from K-Pax-Full-Review.html (ids match the mock `screens` map).
@@ -614,14 +615,7 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
               for (final loc in locs)
                 KpaxSpaceRow(
                   leading: loc.isAuto
-                      ? const Text(
-                          '◎',
-                          style: TextStyle(
-                            fontSize: 22,
-                            color: KpaxSpaceTokens.accent,
-                            height: 1,
-                          ),
-                        )
+                      ? KpaxSpaceIcons.autoSelect(size: 22)
                       : KpaxSpaceFlag(code: loc.countryCode),
                   title: loc.name,
                   subtitle: loc.subtitle,
@@ -638,14 +632,7 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
             for (var i = 0; i < sample.length; i++)
               KpaxSpaceRow(
                 leading: i == 0
-                    ? const Text(
-                        '◎',
-                        style: TextStyle(
-                          fontSize: 22,
-                          color: KpaxSpaceTokens.accent,
-                          height: 1,
-                        ),
-                      )
+                    ? KpaxSpaceIcons.autoSelect(size: 22)
                     : KpaxSpaceFlag(
                         code: const ['', 'DE', 'FI', 'PL'][i.clamp(0, 3)],
                       ),

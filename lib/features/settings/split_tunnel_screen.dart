@@ -10,7 +10,9 @@ import 'package:pulse_vpn/core/state/vpn_controller.dart';
 import 'dart:typed_data';
 
 class SplitTunnelScreen extends StatefulWidget {
-  const SplitTunnelScreen({super.key});
+  const SplitTunnelScreen({super.key, this.embeddedInShell = false});
+
+  final bool embeddedInShell;
 
   @override
   State<SplitTunnelScreen> createState() => _SplitTunnelScreenState();
@@ -124,13 +126,17 @@ class _SplitTunnelScreenState extends State<SplitTunnelScreen> {
 
     final body = Column(
       children: [
-        if (!xplm)
+        if (!xplm && !widget.embeddedInShell)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
             child: Row(
               children: [
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                  },
                   icon: const Icon(
                     Icons.arrow_back_ios_new_rounded,
                     color: KpaxSpaceTokens.foreground,
@@ -393,6 +399,7 @@ class _SplitTunnelScreenState extends State<SplitTunnelScreen> {
         ),
       ],
     );
+    if (widget.embeddedInShell) return body;
     if (xplm) {
       return Scaffold(
         backgroundColor: Colors.transparent,
@@ -400,7 +407,11 @@ class _SplitTunnelScreenState extends State<SplitTunnelScreen> {
           title: Text(s.splitTunneling),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              }
+            },
           ),
         ),
         body: XplmHtmlPage(title: s.splitTunneling, child: body),

@@ -10,7 +10,9 @@ import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/state/vpn_controller.dart';
 
 class WindowsSplitScreen extends StatelessWidget {
-  const WindowsSplitScreen({super.key});
+  const WindowsSplitScreen({super.key, this.embeddedInShell = false});
+
+  final bool embeddedInShell;
 
   @override
   Widget build(BuildContext context) {
@@ -57,13 +59,17 @@ class WindowsSplitScreen extends StatelessWidget {
     final body = ListView(
       padding: EdgeInsets.fromLTRB(xplm ? 20 : 24, 8, xplm ? 20 : 24, 24),
       children: [
-        if (!xplm)
+        if (!xplm && !embeddedInShell)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                  },
                   icon: const Icon(
                     Icons.arrow_back_ios_new_rounded,
                     color: KpaxSpaceTokens.foreground,
@@ -153,6 +159,7 @@ class WindowsSplitScreen extends StatelessWidget {
           ),
       ],
     );
+    if (embeddedInShell) return body;
     if (xplm) {
       return Scaffold(
         backgroundColor: Colors.transparent,
@@ -160,7 +167,11 @@ class WindowsSplitScreen extends StatelessWidget {
           title: Text(s.splitTunneling),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              }
+            },
           ),
         ),
         body: XplmHtmlPage(title: s.splitTunneling, child: body),

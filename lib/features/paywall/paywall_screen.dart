@@ -52,19 +52,7 @@ class PaywallScreen extends StatelessWidget {
       );
     }
 
-    final scaffold = Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(xplm ? 'Подписка' : s.subscription),
-        automaticallyImplyLeading: !embeddedInShell,
-        leading: embeddedInShell
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-      ),
-      body: xplm
+    final payBody = xplm
           ? _XplmPayBody(controller: controller)
           : ListView(
               padding: const EdgeInsets.symmetric(
@@ -151,7 +139,9 @@ class PaywallScreen extends StatelessWidget {
                                 openAccount: true,
                               );
                               if (!context.mounted) return;
-                              Navigator.of(context).pop();
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
                             },
                       child: Text(s.refreshAccess),
                     ),
@@ -164,9 +154,23 @@ class PaywallScreen extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
+            );
+    if (embeddedInShell) return payBody;
+    final scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: Text(xplm ? 'Подписка' : s.subscription),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          },
+        ),
+      ),
+      body: payBody,
     );
-    if (embeddedInShell) return scaffold;
     if (!AppBrand.current.isXplm) {
       return Theme(
         data: KpaxSpaceTokens.theme,

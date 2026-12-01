@@ -560,36 +560,7 @@ class _AccountScreenState extends State<AccountScreen> {
       );
     }
 
-    final scaffold = Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(s.account),
-        automaticallyImplyLeading: !widget.embeddedInShell,
-        leading: widget.embeddedInShell
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-        actions: xplm
-            ? [
-                IconButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SettingsScreen(),
-                      ),
-                    );
-                  },
-                  icon: Icon(
-                    Icons.settings_rounded,
-                    color: XplmColors.cyan.withValues(alpha: 0.9),
-                  ),
-                ),
-              ]
-            : null,
-      ),
-      body: ListView(
+    final body = ListView(
         padding: const EdgeInsets.fromLTRB(
           AppLayout.pagePad,
           AppLayout.tight,
@@ -1032,10 +1003,43 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           ),
         ],
-      ),
     );
-    if (xplm) return XplmHtmlPage(title: s.account, child: scaffold.body!);
-    if (widget.embeddedInShell) return scaffold;
+    // In-shell: body only — shell owns back/chrome. A nested AppBar back
+    // would Navigator.pop the root route and leave a black window.
+    if (widget.embeddedInShell) return body;
+    final scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: Text(s.account),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          },
+        ),
+        actions: xplm
+            ? [
+                IconButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    Icons.settings_rounded,
+                    color: XplmColors.cyan.withValues(alpha: 0.9),
+                  ),
+                ),
+              ]
+            : null,
+      ),
+      body: body,
+    );
+    if (xplm) return XplmHtmlPage(title: s.account, child: body);
     return NordBackground(child: scaffold);
   }
 }

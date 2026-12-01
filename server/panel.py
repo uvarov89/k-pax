@@ -10673,12 +10673,10 @@ def access_message(user: sqlite3.Row) -> str:
         "Ссылка доступа K-Pax.\n"
         "Осталось %d дн.\n"
         "%s\n\n"
-        "%s\n\n"
         "%s"
     ) % (
         days_remaining(int(user["expires_at"])),
         url,
-        deep_link_text(url),
         online_devices_line(user),
     )
     bid = str(user["brand"] or "kpax") if "brand" in user.keys() else "kpax"

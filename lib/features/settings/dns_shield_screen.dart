@@ -10,7 +10,9 @@ import 'package:pulse_vpn/app/brand/app_brand.dart';
 
 /// DNS Shield settings for both K-Pax and X-Plm (roadmap B4).
 class DnsShieldScreen extends StatelessWidget {
-  const DnsShieldScreen({super.key});
+  const DnsShieldScreen({super.key, this.embeddedInShell = false});
+
+  final bool embeddedInShell;
 
   @override
   Widget build(BuildContext context) {
@@ -21,10 +23,7 @@ class DnsShieldScreen extends StatelessWidget {
     final mode = modes[modeIdx];
     final brand = AppBrand.current.appName;
 
-    final page = Scaffold(
-      backgroundColor: AppBrand.current.isXplm ? null : Colors.transparent,
-      appBar: AppBar(title: Text('DNS Shield · $brand')),
-      body: ListView(
+    final list = ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
@@ -86,7 +85,12 @@ class DnsShieldScreen extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      );
+    if (embeddedInShell) return list;
+    final page = Scaffold(
+      backgroundColor: AppBrand.current.isXplm ? null : Colors.transparent,
+      appBar: AppBar(title: Text('DNS Shield · $brand')),
+      body: list,
     );
     return AppBrand.current.isXplm ? page : NordBackground(child: page);
   }

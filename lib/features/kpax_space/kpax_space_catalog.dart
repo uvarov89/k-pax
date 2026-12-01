@@ -117,6 +117,15 @@ class KpaxSpaceCatalogBindings {
     this.onRefreshDevices,
     this.legalBody,
     this.liveBodyFor,
+    this.loginEmailController,
+    this.subscriptionLinkController,
+    this.loginCodeController,
+    this.onLoginEmail,
+    this.onLoginTelegram,
+    this.onAddSubscription,
+    this.onConfirmLoginCode,
+    this.onCancelLogin,
+    this.loginExtra,
   });
 
   final KpaxSpaceData data;
@@ -146,9 +155,21 @@ class KpaxSpaceCatalogBindings {
   final VoidCallback? onRefreshDevices;
   /// Optional live LegalScreen content for the documents page only.
   final Widget? legalBody;
-  /// Live production body for interactive pages (pro/paywall/login/dns/split).
+  /// Live production body for interactive pages (pro/paywall/dns/split).
   /// When non-null for [id], HTML mock blocks are not shown.
+  /// Login stays on the HTML catalog (email / Telegram / import) — do not
+  /// replace it with AccountScreen cards.
   final Widget? Function(KpaxSpacePageId id)? liveBodyFor;
+  final TextEditingController? loginEmailController;
+  final TextEditingController? subscriptionLinkController;
+  final TextEditingController? loginCodeController;
+  final VoidCallback? onLoginEmail;
+  final VoidCallback? onLoginTelegram;
+  final VoidCallback? onAddSubscription;
+  final VoidCallback? onConfirmLoginCode;
+  final VoidCallback? onCancelLogin;
+  /// Waiting-state / saved-subscription chrome under the HTML login blocks.
+  final Widget? loginExtra;
 }
 
 /// Renders one HTML screen by id — same blocks as Full-Review `render()`.
@@ -266,6 +287,10 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
       children.add(const SizedBox(height: 12));
       children.add(bindings.legalBody!);
     }
+    if (id == KpaxSpacePageId.login && bindings.loginExtra != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(bindings.loginExtra!);
+    }
 
     // HTML: article{padding:12px 24px 24px}
     return SingleChildScrollView(
@@ -381,6 +406,14 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
         );
       case 'input':
         final isReferral = id == KpaxSpacePageId.invite;
+        final hint = '$a';
+        final TextEditingController? liveController = isReferral
+            ? null
+            : (hint == 'Электронная почта'
+                  ? bindings.loginEmailController
+                  : hint == 'Ссылка подписки'
+                  ? bindings.subscriptionLinkController
+                  : null);
         return Padding(
           // HTML: .input{margin:8px 0 14px; padding:14px; radius:12; border:#29343f}
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
@@ -388,13 +421,18 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
             readOnly: isReferral,
             controller: isReferral
                 ? TextEditingController(text: bindings.referralLink)
-                : null,
+                : liveController,
+            keyboardType: hint == 'Электронная почта'
+                ? TextInputType.emailAddress
+                : TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
             style: const TextStyle(
               color: KpaxSpaceTokens.foreground,
               fontSize: 14,
             ),
             decoration: InputDecoration(
-              hintText: '$a',
+              hintText: hint,
               filled: true,
               fillColor: KpaxSpaceTokens.panel,
               contentPadding: const EdgeInsets.all(14),
@@ -642,9 +680,11 @@ class KpaxSpaceCatalogPage extends StatelessWidget {
       case 'Выйти из аккаунта':
         return a.onLogout;
       case 'Получить ссылку для входа':
+        return bindings.onLoginEmail ?? a.onProfile;
       case 'Войти через Telegram':
+        return bindings.onLoginTelegram ?? a.onProfile;
       case 'Добавить подписку':
-        return a.onProfile;
+        return bindings.onAddSubscription ?? a.onProfile;
       case 'Завершить работу':
         return a.onQuit;
       case 'Проверить узлы':

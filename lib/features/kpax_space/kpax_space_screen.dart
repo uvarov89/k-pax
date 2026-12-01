@@ -38,6 +38,9 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   VpnController? _bound;
   String _versionLabel = '';
   ValueChanged<KpaxSpacePageId>? _goPage;
+  final _loginEmail = TextEditingController();
+  final _subscriptionLink = TextEditingController();
+  final _loginCode = TextEditingController();
 
   @override
   void initState() {
@@ -66,6 +69,9 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   @override
   void dispose() {
     _bound?.removeListener(_onControllerFlash);
+    _loginEmail.dispose();
+    _subscriptionLink.dispose();
+    _loginCode.dispose();
     super.dispose();
   }
 
@@ -86,6 +92,11 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   }
 
   Future<void> _openAccountDetails() {
+    final go = _goPage;
+    if (go != null) {
+      go(KpaxSpacePageId.login);
+      return Future<void>.value();
+    }
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Theme(
@@ -93,6 +104,114 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
           child: const AccountScreen(),
         ),
       ),
+    );
+  }
+
+  Widget _loginExtra(VpnController controller) {
+    final s = controller.strings;
+    final subs = controller.subscriptions;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (controller.isLoginWaiting) ...[
+          Text(
+            controller.loginChannel == 'telegram'
+                ? s.waitingTelegramConfirm
+                : s.waitingEmailConfirm,
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          if ((controller.loginHint ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              controller.loginHint!,
+              style: const TextStyle(
+                color: KpaxSpaceTokens.secondary,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (controller.loginChannel == 'email') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _loginCode,
+              keyboardType: TextInputType.number,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                hintText: s.loginCodeHint,
+                filled: true,
+                fillColor: KpaxSpaceTokens.panel,
+                contentPadding: const EdgeInsets.all(14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: KpaxSpaceTokens.hairline),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: KpaxSpaceTokens.hairline),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => unawaited(controller.submitLoginCode(_loginCode.text)),
+              child: Text(s.confirmLoginCode),
+            ),
+          ],
+          if (controller.loginChannel == 'telegram' &&
+              (controller.loginBotUrl ?? '').isNotEmpty) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => launchUrl(
+                Uri.parse(controller.loginBotUrl!),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: Text(s.openBotConfirm),
+            ),
+          ],
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () {
+              controller.cancelLogin();
+              _loginCode.clear();
+            },
+            child: Text(s.cancelLogin),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (controller.linkError != null) ...[
+          Text(
+            controller.linkError!,
+            style: const TextStyle(color: Color(0xFFFFC1CC), fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (subs.isNotEmpty) ...[
+          for (final item in subs)
+            KpaxSpaceRow(
+              title: controller.subscriptionLabel(item),
+              subtitle: item.url == controller.subscriptionUrl
+                  ? (s.isRu ? 'Текущая' : 'Current')
+                  : '',
+              showChevron: false,
+            ),
+        ] else
+          Text(
+            s.isRu
+                ? 'Пока нет сохранённых подписок.'
+                : 'No saved subscriptions yet.',
+            style: const TextStyle(
+              color: KpaxSpaceTokens.secondary,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+      ],
     );
   }
 
@@ -410,6 +529,11 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
 
   Future<void> _openSplitTunnel(VpnController controller) async {
     if (kIsWeb) return;
+    final go = _goPage;
+    if (go != null) {
+      go(KpaxSpacePageId.split);
+      return;
+    }
     final platform = Theme.of(context).platform;
     if (platform == TargetPlatform.windows) {
       await Navigator.of(context).push(
@@ -790,7 +914,75 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
               ? () => _openDevices(controller)
               : () => go(KpaxSpacePageId.login),
           onRefreshDevices: signedIn ? () => controller.loadDevices() : null,
+          loginEmailController: _loginEmail,
+          subscriptionLinkController: _subscriptionLink,
+          loginCodeController: _loginCode,
+          onLoginEmail: () {
+            final raw = _loginEmail.text.trim();
+            if (raw.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    controller.strings.isRu
+                        ? 'Укажите почту'
+                        : 'Enter an email',
+                  ),
+                ),
+              );
+              return;
+            }
+            unawaited(controller.submitSubscriptionLink(raw));
+          },
+          onLoginTelegram: () {
+            if (!AppBrand.current.allowsTelegram) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(controller.strings.emailOnlyContact)),
+              );
+              return;
+            }
+            final raw = _loginEmail.text.trim();
+            final looksNick = raw.startsWith('@') ||
+                (raw.isNotEmpty && !raw.contains('@') && !raw.contains('.'));
+            if (!looksNick) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    controller.strings.isRu
+                        ? 'Введите @ник Telegram в поле выше'
+                        : 'Enter a Telegram @nick in the field above',
+                  ),
+                ),
+              );
+              return;
+            }
+            unawaited(controller.submitSubscriptionLink(raw));
+          },
+          onAddSubscription: () {
+            final raw = _subscriptionLink.text.trim();
+            if (raw.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    controller.strings.isRu
+                        ? 'Вставьте ссылку подписки'
+                        : 'Paste a subscription link',
+                  ),
+                ),
+              );
+              return;
+            }
+            unawaited(controller.submitSubscriptionLink(raw));
+          },
+          onConfirmLoginCode: () {
+            unawaited(controller.submitLoginCode(_loginCode.text));
+          },
+          onCancelLogin: () {
+            controller.cancelLogin();
+            _loginCode.clear();
+          },
+          loginExtra: _loginExtra(controller),
           // Live controls — never stack a second Material route on top.
+          // Login stays on the HTML catalog (not AccountScreen cards).
           liveBodyFor: (id) => switch (id) {
             KpaxSpacePageId.pro => Theme(
               data: KpaxSpaceTokens.theme,
@@ -808,19 +1000,15 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
                 fromExpired: phase == KpaxSpacePhase.expired,
               ),
             ),
-            KpaxSpacePageId.login => Theme(
-              data: KpaxSpaceTokens.theme,
-              child: const AccountScreen(),
-            ),
             KpaxSpacePageId.dns => Theme(
               data: KpaxSpaceTokens.theme,
-              child: const DnsShieldScreen(),
+              child: const DnsShieldScreen(embeddedInShell: true),
             ),
             KpaxSpacePageId.split => Theme(
               data: KpaxSpaceTokens.theme,
               child: (!kIsWeb && Platform.isAndroid)
-                  ? const SplitTunnelScreen()
-                  : const WindowsSplitScreen(),
+                  ? const SplitTunnelScreen(embeddedInShell: true)
+                  : const WindowsSplitScreen(embeddedInShell: true),
             ),
             _ => null,
           },

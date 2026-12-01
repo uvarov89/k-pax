@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/app/theme/kpax_view_colors.dart';
 import 'package:pulse_vpn/app/theme/nord_signal_theme.dart';
+import 'package:pulse_vpn/features/kpax_space/kpax_space_catalog.dart';
 import 'package:pulse_vpn/features/kpax_space/kpax_space_ui.dart';
 
 void main() {
@@ -57,6 +58,47 @@ void main() {
     expect(find.text('ПОДКЛЮЧЕНИЕ'), findsOneWidget);
     await t.ensureVisible(find.text('РАСШИРЕННЫЕ'));
     expect(find.text('РАСШИРЕННЫЕ'), findsOneWidget);
+  });
+
+  testWidgets('login uses HTML catalog (not AccountScreen cards)', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: KpaxSpaceUi(
+          data: const KpaxSpaceData(),
+          actions: actions,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Аккаунт'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Вход и подписки'));
+    await t.pumpAndSettle();
+    expect(find.text('ВОЙТИ'), findsOneWidget);
+    expect(find.text('Получить ссылку для входа'), findsOneWidget);
+    expect(find.text('Войти через Telegram'), findsOneWidget);
+    expect(find.text('ИМПОРТ ПОДПИСКИ'), findsOneWidget);
+    expect(find.text('Войти по почте'), findsNothing);
+    expect(find.byTooltip('Назад'), findsOneWidget);
+    await t.tap(find.byTooltip('Назад'));
+    await t.pumpAndSettle();
+    expect(find.text('Доступ и управление'), findsOneWidget);
+    expect(find.text('Главная'), findsOneWidget);
+  });
+
+  testWidgets('home keeps connection settings row visible', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: KpaxSpaceUi(
+          data: const KpaxSpaceData(),
+          actions: actions,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Параметры соединения'));
+    expect(find.text('Параметры соединения'), findsOneWidget);
+    expect(find.text('Протокол · DNS · защита'), findsOneWidget);
   });
 
   testWidgets('localized shell uses controller labels', (t) async {

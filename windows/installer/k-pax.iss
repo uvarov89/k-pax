@@ -3,7 +3,7 @@
 ; Then: ISCC.exe windows\installer\k-pax.iss
 
 #define MyAppName "K-Pax"
-#define MyAppVersion "2.0.4"
+#define MyAppVersion "2.0.5"
 #define MyAppPublisher "K-Pax"
 #define MyAppURL "https://k-pax.space"
 #define MyAppExeName "KPax.exe"

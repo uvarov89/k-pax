@@ -3487,6 +3487,32 @@ def remember_telegram_chat(contact: str, chat_id: int) -> None:
         conn.close()
 
 
+def bind_telegram_chat_id(user_id: int, chat_id: int) -> None:
+    """Link any K-Pax account (email or TG nick) to this private chat."""
+    if not isinstance(chat_id, int) or user_id <= 0:
+        return
+    with LOCK:
+        conn = db()
+        conn.execute(
+            "UPDATE users SET telegram_chat_id=? WHERE id=? AND brand=?",
+            (chat_id, int(user_id), brand_id()),
+        )
+        conn.commit()
+        conn.close()
+
+
+def user_by_telegram_chat(chat_id: int) -> sqlite3.Row | None:
+    if not isinstance(chat_id, int):
+        return None
+    conn = db()
+    row = conn.execute(
+        "SELECT * FROM users WHERE telegram_chat_id=? AND brand=? LIMIT 1",
+        (chat_id, brand_id()),
+    ).fetchone()
+    conn.close()
+    return row
+
+
 def paid_message(user: sqlite3.Row, bonus_days: int = 0) -> str:
     bid = str(user["brand"] or "kpax") if "brand" in user.keys() else "kpax"
     meta = REMIND_BRAND.get(bid, REMIND_BRAND["kpax"])
@@ -10991,7 +11017,194 @@ def clear_tg_wait(chat_id: int) -> dict | None:
 
 
 def tg_wait_expired(wait: dict) -> bool:
-    return now_ts() - int(wait.get("at") or 0) > TG_WAIT_TTL
+    ttl = VERIFY_TTL if wait.get("kind") == "signup_code" else TG_WAIT_TTL
+    return now_ts() - int(wait.get("at") or 0) > ttl
+
+
+def ask_signup_email(chat_id: int, trigger_id: int | None = None) -> None:
+    clear_tg_wait(chat_id)
+    prompt_id = telegram_reply(
+        chat_id,
+        "Регистрация как на сайте: укажите почту (name@mail.ru).\n"
+        "Пришлём код письмом — введите его здесь в течение 30 минут.",
+        MAIN_KEYBOARD,
+    )
+    TG_WAIT[chat_id] = {
+        "kind": "signup_email",
+        "prompt_id": prompt_id,
+        "trigger_id": trigger_id,
+        "at": now_ts(),
+    }
+
+
+def ask_signup_code(
+    chat_id: int,
+    *,
+    token: str,
+    notice: str = "",
+    trigger_id: int | None = None,
+) -> None:
+    clear_tg_wait(chat_id)
+    text = notice.strip() or "Код отправлен на почту. Проверьте «Спам» и введите код сюда."
+    prompt_id = telegram_reply(chat_id, text, MAIN_KEYBOARD)
+    TG_WAIT[chat_id] = {
+        "kind": "signup_code",
+        "token": token,
+        "prompt_id": prompt_id,
+        "trigger_id": trigger_id,
+        "at": now_ts(),
+    }
+
+
+def apply_signup_email(
+    chat_id: int,
+    sender: dict,
+    raw_email: str,
+    user_msg_id: int | None,
+) -> None:
+    wait = clear_tg_wait(chat_id) or {}
+    telegram_delete(chat_id, wait.get("trigger_id"))
+    telegram_delete(chat_id, wait.get("prompt_id"))
+    telegram_delete(chat_id, user_msg_id)
+    try:
+        normal = normalize_email(raw_email)
+    except ValueError as exc:
+        telegram_reply(chat_id, str(exc), MAIN_KEYBOARD)
+        ask_signup_email(chat_id)
+        return
+    known = lookup_contact(normal)
+    if known is not None and int(known["verified"] or 0):
+        bind_telegram_chat_id(int(known["id"]), chat_id)
+        telegram_reply(
+            chat_id,
+            "Эта почта уже зарегистрирована.\n"
+            "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — продление.",
+            MAIN_KEYBOARD,
+        )
+        return
+    if known is not None and not int(known["verified"] or 0):
+        last = int(known["verify_sent_at"] or 0)
+        if last and now_ts() - last < 60:
+            ask_signup_code(
+                chat_id,
+                token=str(known["verify_token"] or ""),
+                notice="Код уже отправляли. Подождите минуту или введите код из письма.",
+            )
+            return
+        code = refresh_verify_challenge(known)
+        fresh = user_by_verify_token(str(known["verify_token"] or "")) or known
+        bind_telegram_chat_id(int(fresh["id"]), chat_id)
+        ok = deliver_verify_mail(fresh, code) if code else False
+        ask_signup_code(
+            chat_id,
+            token=str(fresh["verify_token"] or ""),
+            notice=(
+                "Код отправлен на почту. Введите его сюда."
+                if ok
+                else "Не получилось отправить письмо. Попробуйте позже или зарегистрируйтесь на сайте."
+            ),
+        )
+        return
+    try:
+        user = create_user(normal, "tg:%d" % chat_id)
+    except ValueError as exc:
+        text = str(exc)
+        if text == TAKEN:
+            telegram_reply(
+                chat_id,
+                "Эта почта уже используется. Вернуть ссылку: access@k-pax.space "
+                "или кнопка «🔗 Ссылка», если Telegram указан в аккаунте.",
+                MAIN_KEYBOARD,
+            )
+            return
+        telegram_reply(chat_id, text, MAIN_KEYBOARD)
+        return
+    except Exception as exc:  # noqa: BLE001
+        print("tg signup failed", type(exc).__name__, flush=True)
+        telegram_reply(
+            chat_id,
+            "Не получилось создать аккаунт. Попробуйте через минуту или на сайте k-pax.space.",
+            MAIN_KEYBOARD,
+        )
+        return
+    bind_telegram_chat_id(int(user["id"]), chat_id)
+    ask_signup_code(
+        chat_id,
+        token=str(user["verify_token"] or ""),
+        notice="Код отправлен на почту. Проверьте «Спам» и введите код сюда.",
+    )
+
+
+def apply_signup_code(chat_id: int, raw_code: str, user_msg_id: int | None) -> None:
+    wait = TG_WAIT.get(chat_id) or {}
+    token = str(wait.get("token") or "")
+    code = (raw_code or "").strip()
+    user = user_by_verify_token(token)
+    if user is None:
+        clear_tg_wait(chat_id)
+        telegram_delete(chat_id, wait.get("prompt_id"))
+        telegram_delete(chat_id, user_msg_id)
+        telegram_reply(
+            chat_id,
+            "Сессия подтверждения устарела. Нажмите «📧 Регистрация» и укажите почту снова.",
+            MAIN_KEYBOARD,
+        )
+        return
+    if str(user["contact"] or "").startswith("@"):
+        clear_tg_wait(chat_id)
+        telegram_reply(
+            chat_id,
+            "Этот аккаунт подтверждается через Telegram-ник. Откройте бота с тем же @username.",
+            MAIN_KEYBOARD,
+        )
+        return
+    sent_at = int(user["verify_sent_at"] or 0)
+    if not sent_at or now_ts() - sent_at > VERIFY_TTL:
+        telegram_delete(chat_id, user_msg_id)
+        code_new = refresh_verify_challenge(user)
+        fresh = user_by_verify_token(token) or user
+        ok = deliver_verify_mail(fresh, code_new) if code_new else False
+        ask_signup_code(
+            chat_id,
+            token=token,
+            notice=(
+                "Прежний код устарел — отправили новый. Введите его сюда."
+                if ok
+                else "Код устарел, письмо не ушло. Попробуйте «📧 Регистрация» позже."
+            ),
+        )
+        return
+    if not code or not hmac.compare_digest(hash_verify_code(code), str(user["verify_code"] or "")):
+        telegram_delete(chat_id, user_msg_id)
+        telegram_reply(chat_id, "Неверный код. Проверьте письмо и введите ещё раз.", MAIN_KEYBOARD)
+        # Keep wait; refresh prompt timestamp so TTL doesn't burn on typos.
+        wait["at"] = now_ts()
+        TG_WAIT[chat_id] = wait
+        return
+    clear_tg_wait(chat_id)
+    telegram_delete(chat_id, wait.get("prompt_id"))
+    telegram_delete(chat_id, user_msg_id)
+    try:
+        activated, invited, promo_note = activate_user(user)
+    except Exception as exc:  # noqa: BLE001
+        print("tg activate email failed", type(exc).__name__, flush=True)
+        telegram_reply(
+            chat_id,
+            "Не получилось активировать. Попробуйте через минуту или подтвердите код на сайте.",
+            MAIN_KEYBOARD,
+        )
+        return
+    bind_telegram_chat_id(int(activated["id"]), chat_id)
+    mailed = deliver_access_mail(activated)
+    parts = [access_message(activated)]
+    if invited:
+        parts.insert(0, "Реферальный бонус начислен пригласившему.")
+    if promo_note:
+        parts.insert(0, promo_note)
+    if mailed:
+        parts.append("Дубликат ссылки также отправлен на почту.")
+    telegram_reply(chat_id, "\n\n".join(parts), MAIN_KEYBOARD)
+    print("tg email verified", activated["public_id"], flush=True)
 
 
 def ask_promo_code(chat_id: int, trigger_id: int | None = None) -> None:
@@ -11087,7 +11300,8 @@ def bot_send_profile(chat_id: int, sender: dict) -> None:
     if user is None:
         telegram_reply(
             chat_id,
-            "Профиль виден, если Telegram указан в K-Pax. Иначе откройте сайт или напишите с почты на access@k-pax.space.",
+            "Профиль виден после регистрации. Нажмите «📧 Регистрация» (почта + код) "
+            "или откройте бота с Telegram, указанным в K-Pax.",
             MAIN_KEYBOARD,
         )
         return
@@ -11242,33 +11456,45 @@ def bot_app_login_confirm(chat_id: int, sender: dict, token: str) -> None:
 
 def bot_send_link(chat_id: int, sender: dict) -> None:
     username = str(sender.get("username") or "")
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
-        telegram_reply(
+    pending = None
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        contact = "@" + username
+        remember_telegram_chat(contact, chat_id)
+        pending = user_by_contact(contact)
+    if pending is None:
+        pending = user_by_telegram_chat(chat_id)
+    if pending is not None and not int(pending["verified"] or 0):
+        if str(pending["contact"] or "").startswith("@"):
+            bot_activate_pending(chat_id, pending)
+            return
+        ask_signup_code(
             chat_id,
-            "Чтобы вернуть ссылку, поставьте @username или напишите с почты на access@k-pax.space.",
-            MAIN_KEYBOARD,
+            token=str(pending["verify_token"] or ""),
+            notice="Аккаунт ещё не подтверждён. Введите код из письма на почту.",
         )
         return
-    contact = "@" + username
-    remember_telegram_chat(contact, chat_id)
-    pending = user_by_contact(contact)
-    if pending is not None and not int(pending["verified"] or 0):
-        bot_activate_pending(chat_id, pending)
-        return
-    user = user_for_restore(contact)
+    user = pending if pending is not None and int(pending["verified"] or 0) else None
+    if user is None and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        user = user_for_restore("@" + username)
     if user is None:
         telegram_reply(
             chat_id,
-            "Этот Telegram не указан в K-Pax. Напишите с аккаунта, который вводили на сайте.",
+            "Аккаунт не найден. Нажмите «📧 Регистрация» (почта + код) "
+            "или напишите с почты на access@k-pax.space.",
             MAIN_KEYBOARD,
         )
         return
-    if not restore_allowed(contact, "telegram"):
+    contact = str(user["contact"] or "")
+    channel = "telegram" if contact.startswith("@") else "email"
+    # Email accounts restored via the bot still use the telegram restore throttle key.
+    restore_channel_name = "telegram"
+    if not restore_allowed(contact, restore_channel_name):
         telegram_reply(chat_id, "Ссылка уже отправлена. Подождите и напишите ещё раз.", MAIN_KEYBOARD)
         return
+    bind_telegram_chat_id(int(user["id"]), chat_id)
     telegram_reply(chat_id, access_message(user), MAIN_KEYBOARD)
-    note_restore(contact, "telegram")
-    print("restored", user["public_id"], "telegram", flush=True)
+    note_restore(contact, restore_channel_name)
+    print("restored", user["public_id"], channel, "via-bot", flush=True)
 
 
 PAY_MARKUP = {
@@ -11280,7 +11506,7 @@ PAY_MARKUP = {
 
 MAIN_KEYBOARD = {
     "keyboard": [
-        [{"text": "✨ Оплатить"}],
+        [{"text": "📧 Регистрация"}, {"text": "✨ Оплатить"}],
         [{"text": "👤 Профиль"}, {"text": "🔗 Ссылка"}],
         [{"text": "🎁 Оплатить другу"}, {"text": "🏷 Промокод"}],
         [{"text": "🟢 Статус сети"}, {"text": "ⓘ Info"}],
@@ -11290,6 +11516,7 @@ MAIN_KEYBOARD = {
     "is_persistent": True,
 }
 
+BTN_SIGNUP = "📧 Регистрация"
 BTN_PAY = "✨ Оплатить"
 BTN_PROFILE = "👤 Профиль"
 BTN_LINK = "🔗 Ссылка"
@@ -11342,6 +11569,7 @@ BOT_INFO = """K-Pax — интернет без рекламы.
 2 устройства · торренты не работают
 Каждая 6-я оплата: +7 дней
 
+Регистрация: кнопка «📧 Регистрация» — почта и код из письма (как на сайте).
 Приложение: %s
 
 Соглашение: https://k-pax.space/terms
@@ -11377,29 +11605,31 @@ def telegram_answer(callback_id: str, text: str = "", alert: bool = False) -> No
 
 
 def telegram_pay_for(chat_id: int, username: str, rate_key: str) -> tuple[str, str]:
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
-        return (
-            "error",
-            "В этом Telegram нет @username. Если регистрировались почтой — откройте оплату на сайте.",
-        )
-    contact = "@" + username
-    remember_telegram_chat(contact, chat_id)
-    user = user_by_contact(contact)
+    user = None
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        contact = "@" + username
+        remember_telegram_chat(contact, chat_id)
+        user = user_by_contact(contact)
+    if user is None:
+        user = user_by_telegram_chat(chat_id)
     if user is None:
         return (
             "error",
-            "Этот Telegram не указан в K-Pax. Если регистрировались почтой — оплатите на сайте.",
+            "Аккаунт не найден. Зарегистрируйтесь кнопкой «📧 Регистрация» "
+            "или оплатите на сайте, если почта уже есть.",
         )
     return begin_payment(user, rate_key)
 
 
 def telegram_user_from_sender(sender: dict, chat_id: int) -> sqlite3.Row | None:
     username = str(sender.get("username") or "")
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
-        return None
-    contact = "@" + username
-    remember_telegram_chat(contact, chat_id)
-    return user_by_contact(contact)
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        contact = "@" + username
+        remember_telegram_chat(contact, chat_id)
+        user = user_by_contact(contact)
+        if user is not None:
+            return user
+    return user_by_telegram_chat(chat_id)
 
 
 def handle_telegram_update(update: dict) -> None:
@@ -11458,7 +11688,7 @@ def handle_telegram_update(update: dict) -> None:
     user_msg_id = message.get("message_id") if isinstance(message.get("message_id"), int) else None
     command = command_name(text)
     button = stripped if stripped in {
-        BTN_PAY, BTN_PROFILE, BTN_LINK, BTN_GIFT, BTN_PROMO, BTN_NET, BTN_INFO, BTN_NEWS,
+        BTN_SIGNUP, BTN_PAY, BTN_PROFILE, BTN_LINK, BTN_GIFT, BTN_PROMO, BTN_NET, BTN_INFO, BTN_NEWS,
     } else ""
     waiting = TG_WAIT.get(chat_id)
     if waiting and tg_wait_expired(waiting):
@@ -11470,8 +11700,17 @@ def handle_telegram_update(update: dict) -> None:
     if waiting and waiting.get("kind") == "gift" and not command and not button:
         apply_gift_reply(chat_id, stripped, user_msg_id)
         return
+    if waiting and waiting.get("kind") == "signup_email" and not command and not button:
+        apply_signup_email(chat_id, sender, stripped, user_msg_id)
+        return
+    if waiting and waiting.get("kind") == "signup_code" and not command and not button:
+        apply_signup_code(chat_id, stripped, user_msg_id)
+        return
     if command or button:
         clear_tg_wait(chat_id)
+    if command in {"/register", "/signup", "/reg"} or button == BTN_SIGNUP:
+        ask_signup_email(chat_id, user_msg_id)
+        return
     if command in {"/pay", "/oplata"} or button == BTN_PAY:
         bot_send_pay(chat_id, str(sender.get("username") or ""))
         return
@@ -11489,7 +11728,9 @@ def handle_telegram_update(update: dict) -> None:
             return
         telegram_reply(
             chat_id,
-            "Кнопки внизу всегда под рукой. «Ссылка» вернёт доступ, «Оплатить» — счёт без автопродления.\n\n"
+            "Кнопки внизу всегда под рукой.\n"
+            "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
+            "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n\n"
             + CHANNEL_LINE,
             MAIN_KEYBOARD,
         )
@@ -11558,6 +11799,7 @@ def telegram_restore_loop() -> None:
             {
                 "commands": [
                     {"command": "start", "description": "Вернуть ссылку"},
+                    {"command": "register", "description": "Регистрация по почте и коду"},
                     {"command": "status", "description": "Срок и оплаты"},
                     {"command": "pay", "description": "Оплатить подписку"},
                     {"command": "promo", "description": "Промокод"},
@@ -11669,7 +11911,7 @@ def deliver_verify_mail(user: sqlite3.Row, code: str) -> bool:
         return False
     text = (
         "Код подтверждения K-Pax: %s\n\n"
-        "Введите его в приложении или на сайте в течение 30 минут.\n"
+        "Введите его в приложении, на сайте или в боте @KPax_Space_bot в течение 30 минут.\n"
         "Если вы не регистрировались — просто удалите письмо."
     ) % code
     try:

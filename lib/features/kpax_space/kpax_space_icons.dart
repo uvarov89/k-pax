@@ -115,25 +115,27 @@ class _PowerGlyphPainter extends CustomPainter {
   final double stroke;
   @override
   void paint(Canvas canvas, Size size) {
-    // Match assets/kpax_space/icons/power.svg viewBox 0 0 24 24:
-    //   M12 2v10  +  M6 5.5a9 9 0 1 0 12 0
+    // IEC ⏻: vertical stem through a top gap + near-full ring.
+    // Flutter drawArc: 0 = east (+X), positive sweep = clockwise (Y down).
+    // Start at the RIGHT rim of the top gap, sweep CW under the bottom to the
+    // LEFT rim. Using (−π/2 − gap) with a positive sweep opens the gap on the
+    // side and reads as a lowercase “d” — that was the Android/Windows bug.
     final s = size.shortestSide;
     final scale = s / 24.0;
+    // Match assets/kpax_space/icons/power.svg (viewBox 0 0 24 24):
+    // stem M12 2v10; arc chord (6,5.5)→(18,5.5), r=9 → center (12, 5.5+√45).
+    final c = Offset(12 * scale, (5.5 + math.sqrt(45)) * scale);
+    final r = 9 * scale;
     final p = _stroke(color, stroke);
+    final halfGap = math.atan2(6, math.sqrt(45)); // ~0.730 rad from vertical
+    final start = -math.pi / 2 + halfGap;
+    final sweep = 2 * math.pi - 2 * halfGap;
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r), start, sweep, false, p);
     canvas.drawLine(
-      Offset(12 * scale, 2 * scale),
-      Offset(12 * scale, 12 * scale),
+      Offset(c.dx, 2 * scale),
+      Offset(c.dx, 12 * scale),
       p,
     );
-    final arc = Path()
-      ..moveTo(6 * scale, 5.5 * scale)
-      ..arcToPoint(
-        Offset(18 * scale, 5.5 * scale),
-        radius: Radius.circular(9 * scale),
-        largeArc: true,
-        clockwise: false, // SVG sweep-flag 0
-      );
-    canvas.drawPath(arc, p);
   }
 
   @override

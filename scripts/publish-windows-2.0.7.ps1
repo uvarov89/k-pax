@@ -1,4 +1,4 @@
-# Build + publish signed-ready Windows installers for K-Pax and X-Plm 2.0.7.
+﻿# Build + publish signed-ready Windows installers for K-Pax and X-Plm 2.0.7.
 # Requires: flutter, Inno Setup 6 (ISCC), gh auth, and provisioned sing-box 1.13.21.
 [CmdletBinding()]
 param(
@@ -50,7 +50,7 @@ try {
     if (!$rcExe) { throw 'Windows SDK rc.exe not found.' }
 
     $notes = @'
-2.0.7: Fix power icon path (SVG parity) on Android + Windows. sing-box 1.13.21. Rollback: v1.0.70 / 1.0.84.
+2.0.7: Fix connect power glyph (IEC ⏻ via drawArc) on Android + Windows. sing-box 1.13.21. Rollback: v1.0.70 / 1.0.84.
 '@
 
     $brands = @(

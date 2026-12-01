@@ -20,8 +20,8 @@ try {
     New-Item -ItemType Directory -Path 'build/release' -Force | Out-Null
     $notes = @(
         '2.0.7 Android Orbit-aligned with Windows:',
-        '- Power glyph matches SVG on Android (was broken arc)',
-        '- Windows quit fix; match Orbit render glyphs',
+        '- Connect power glyph: proper IEC ⏻ via drawArc (shared with Windows)',
+        '- Windows quit fix; Orbit vector glyphs',
         '- Backward compatible with ≤1.0.85 / 1.0.70 rollback tags'
     ) -join "`n"
     $brands = @(

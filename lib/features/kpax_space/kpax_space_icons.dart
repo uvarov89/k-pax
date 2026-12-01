@@ -115,23 +115,25 @@ class _PowerGlyphPainter extends CustomPainter {
   final double stroke;
   @override
   void paint(Canvas canvas, Size size) {
+    // Match assets/kpax_space/icons/power.svg viewBox 0 0 24 24:
+    //   M12 2v10  +  M6 5.5a9 9 0 1 0 12 0
     final s = size.shortestSide;
-    final c = Offset(s / 2, s / 2);
-    final r = s * 0.34;
+    final scale = s / 24.0;
     final p = _stroke(color, stroke);
-    // Open ring (power symbol) + vertical stem — HTML `.power svg` stroke look.
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r),
-      -math.pi * 0.72,
-      math.pi * 1.44,
-      false,
-      p,
-    );
     canvas.drawLine(
-      Offset(c.dx, c.dy - r * 1.05),
-      Offset(c.dx, c.dy - r * 0.12),
+      Offset(12 * scale, 2 * scale),
+      Offset(12 * scale, 12 * scale),
       p,
     );
+    final arc = Path()
+      ..moveTo(6 * scale, 5.5 * scale)
+      ..arcToPoint(
+        Offset(18 * scale, 5.5 * scale),
+        radius: Radius.circular(9 * scale),
+        largeArc: true,
+        clockwise: false, // SVG sweep-flag 0
+      );
+    canvas.drawPath(arc, p);
   }
 
   @override

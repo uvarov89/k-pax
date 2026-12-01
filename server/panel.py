@@ -4579,18 +4579,22 @@ def _exit_health_snapshot() -> tuple[int, int, list[tuple[str, bool, int]]]:
     return up, down, rows
 
 
+def public_status_phrases(up: int, down: int, has_rows: bool) -> tuple[str, str]:
+    """Headline + short note for /status and Telegram. Live from NODE_HEALTH, not a stub."""
+    if not has_rows:
+        return "нет данных", "Пока нет свежих проверок узлов."
+    if down == 0:
+        return "работает в штатном режиме", "Все серверы доступны."
+    if up == 0:
+        return "не доступно (оперативно чиним)", "Серверы не отвечают. Если доступ нужен срочно — support@k-pax.space."
+    return "частичный сбой (чиним)", "Часть серверов недоступна. Если не подключается — подождите или напишите на support@k-pax.space."
+
+
 def network_status_message() -> str:
     """Telegram «Статус сети»: which exit countries are up, without publishing addresses."""
     up, down, rows = _exit_health_snapshot()
-    if not rows:
-        header = "Нет данных о серверах."
-    elif down == 0:
-        header = "Сервис в порядке — все серверы доступны."
-    elif up == 0:
-        header = "Сбой — серверы не отвечают. Идёт восстановление."
-    else:
-        header = "Частичный сбой — часть серверов недоступна."
-    lines = [header, ""]
+    headline, note = public_status_phrases(up, down, bool(rows))
+    lines = ["Статус: %s" % headline, note, ""]
     for title, fresh, online in rows:
         if fresh:
             lines.append("✅ %s — работает (%d онлайн)" % (title, online))
@@ -4604,27 +4608,35 @@ def network_status_message() -> str:
 
 
 def public_status_page() -> tuple[int, str, bytes]:
-    up, down, _rows = _exit_health_snapshot()
-    if down == 0:
-        title = "Сервис в порядке"
-        text = "Подключения работают."
-    elif up == 0:
-        title = "Сбой"
-        text = "Идёт восстановление. Напишите на support@k-pax.space, если доступ нужен срочно."
-    else:
-        title = "Частичный сбой"
-        text = "Часть узлов недоступна. Если не подключается — подождите или напишите на support@k-pax.space."
+    up, down, rows = _exit_health_snapshot()
+    title, text = public_status_phrases(up, down, bool(rows))
+    country_bits = []
+    for name, fresh, online in rows:
+        if fresh:
+            country_bits.append(
+                "<li>✓ %s — работает (%d онлайн)</li>" % (html.escape(name), online)
+            )
+        else:
+            country_bits.append("<li>× %s — недоступен</li>" % html.escape(name))
+    countries = (
+        "<ul class='status-nodes' style='list-style:none;padding:0;margin:1rem 0;line-height:1.7'>%s</ul>"
+        % "".join(country_bits)
+        if country_bits
+        else ""
+    )
     body = """
 <section class="support paypage">
 <h1>Статус</h1>
 <p class="payfigure">%s</p>
 <p>%s</p>
-<p class="muted">Обновляется автоматически. Страны и адреса серверов здесь не показываем.</p>
+%s
+<p class="muted">Обновляется автоматически. Адреса серверов не публикуем.</p>
 %s<p class="buyrow"><a class="restore" href="/">На главную</a></p>
 </section>
 """ % (
         html.escape(title),
         html.escape(text),
+        countries,
         '<p>О плановых работах и сбоях пишем в канале <a href="%s" rel="noopener">t.me/kpaxvpn</a>.</p>\n' % brand()["channel"]
         if brand().get("channel")
         else "",

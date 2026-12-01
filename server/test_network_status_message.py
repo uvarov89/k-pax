@@ -73,7 +73,7 @@ class NetworkStatusMessageTests(unittest.TestCase):
             "seen": now - (self.panel.ALERT_AFTER + 10),
         }
         text = self.panel.network_status_message()
-        self.assertIn("Частичный сбой", text)
+        self.assertIn("частичный сбой (чиним)", text)
         self.assertIn("✅ Германия — работает (12 онлайн)", text)
         self.assertIn("❌ Финляндия — недоступен", text)
         self.assertIn("❌ Болгария — недоступен", text)
@@ -81,6 +81,12 @@ class NetworkStatusMessageTests(unittest.TestCase):
         self.assertNotIn("Russia front", text)
         self.assertIn("https://k-pax.space/status", text)
         self.assertIn("https://t.me/kpaxvpn", text)
+        _code, _kind, html_doc = self.panel.public_status_page()
+        page = html_doc.decode("utf-8")
+        self.assertIn("частичный сбой (чиним)", page)
+        self.assertIn("Германия — работает (12 онлайн)", page)
+        self.assertIn("Финляндия — недоступен", page)
+        self.assertNotIn("10.0.0.", page)
 
     def test_all_up_header(self):
         now = time.time()
@@ -94,8 +100,16 @@ class NetworkStatusMessageTests(unittest.TestCase):
                 "seen": now,
             }
         text = self.panel.network_status_message()
-        self.assertIn("Сервис в порядке", text)
+        self.assertIn("работает в штатном режиме", text)
         self.assertIn("✅ Болгария", text)
+        _code, _kind, html_doc = self.panel.public_status_page()
+        self.assertIn("работает в штатном режиме", html_doc.decode("utf-8"))
+
+    def test_all_down_header(self):
+        text = self.panel.network_status_message()
+        self.assertIn("не доступно (оперативно чиним)", text)
+        _code, _kind, html_doc = self.panel.public_status_page()
+        self.assertIn("не доступно (оперативно чиним)", html_doc.decode("utf-8"))
 
 
 if __name__ == "__main__":

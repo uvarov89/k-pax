@@ -4557,20 +4557,54 @@ def sitemap_xml() -> bytes:
 STATUS_DESC = "Статус сервиса K-Pax: работают ли подключения сейчас."
 
 
-def public_status_page() -> tuple[int, str, bytes]:
+def _exit_health_snapshot() -> tuple[int, int, list[tuple[str, bool, int]]]:
+    """Country label + up/down from NODE_HEALTH. No hosts/IPs for public surfaces."""
     now = time.time()
     with DEVICE_LOCK:
         health = {host: dict(sample) for host, sample in NODE_HEALTH.items()}
+    rows: list[tuple[str, bool, int]] = []
     up = 0
     down = 0
     for node in CFG["nodes"]:
-        if is_front_node(node):
+        if is_front_node(node) or not node_enabled(node):
             continue
         sample = health.get(node["host"])
-        if sample is None or now - float(sample["seen"]) > ALERT_AFTER:
-            down += 1
-        else:
+        fresh = sample is not None and now - float(sample["seen"]) <= ALERT_AFTER
+        online = int(sample.get("online") or 0) if sample else 0
+        if fresh:
             up += 1
+        else:
+            down += 1
+        rows.append((country_name(node), fresh, online))
+    return up, down, rows
+
+
+def network_status_message() -> str:
+    """Telegram «Статус сети»: which exit countries are up, without publishing addresses."""
+    up, down, rows = _exit_health_snapshot()
+    if not rows:
+        header = "Нет данных о серверах."
+    elif down == 0:
+        header = "Сервис в порядке — все серверы доступны."
+    elif up == 0:
+        header = "Сбой — серверы не отвечают. Идёт восстановление."
+    else:
+        header = "Частичный сбой — часть серверов недоступна."
+    lines = [header, ""]
+    for title, fresh, online in rows:
+        if fresh:
+            lines.append("✅ %s — работает (%d онлайн)" % (title, online))
+        else:
+            lines.append("❌ %s — недоступен / нет свежих данных" % title)
+    lines.append("")
+    lines.append("Адреса серверов здесь не публикуем.")
+    lines.append("Страница: https://k-pax.space/status")
+    lines.append("Канал: https://t.me/kpaxvpn")
+    return "\n".join(lines)
+
+
+def public_status_page() -> tuple[int, str, bytes]:
+    up, down, _rows = _exit_health_snapshot()
     if down == 0:
         title = "Сервис в порядке"
         text = "Подключения работают."
@@ -11749,13 +11783,8 @@ def handle_telegram_update(update: dict) -> None:
     if button == BTN_GIFT:
         ask_gift_contact(chat_id, user_msg_id)
         return
-    if button == BTN_NET:
-        telegram_reply(
-            chat_id,
-            "Статус сети: https://k-pax.space/status\nСтраны и адреса серверов здесь не публикуем.\n"
-            "Сообщения о работах и сбоях — в канале: https://t.me/kpaxvpn",
-            MAIN_KEYBOARD,
-        )
+    if button == BTN_NET or command == "/net":
+        telegram_reply(chat_id, network_status_message(), MAIN_KEYBOARD)
         return
     if button == BTN_INFO or command in {"/terms", "/help"}:
         if command == "/terms":

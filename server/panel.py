@@ -11574,6 +11574,7 @@ BOT_INFO = """K-Pax — интернет без рекламы.
 Конфиденциальность: https://k-pax.space/privacy
 Возврат: https://k-pax.space/terms#refund
 Статус сети: https://k-pax.space/status
+Новости: https://t.me/kpaxvpn
 Поддержка: support@k-pax.space
 Бот: @KPax_Space_bot""" % APPS_HINT
 

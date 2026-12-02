@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       action:
-        description: 'diag | health | validate-singbox | sync-users | restart | list-backups | remote-dns-fix'
+        description: 'diag | health | validate-singbox | sync-users | restart | list-backups | remote-dns-fix | front-add-exit'
         required: true
         default: 'diag'
         type: choice
@@ -22,8 +22,9 @@ on:
           - restart
           - list-backups
           - remote-dns-fix
+          - front-add-exit
       targets:
-        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru,ru2 (remote-dns-fix: exit id; runs on panel)'
+        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru,ru2 (remote-dns-fix/front-add-exit: exit id; runs on panel)'
         required: true
         default: 'panel,pl'
         type: string
@@ -112,6 +113,17 @@ jobs:
                   echo "ok remote-dns-fix $id"
                 else
                   echo "FAIL remote-dns-fix $id" | tee -a "out/${id}-remote-dns-fix.txt"
+                fi
+                continue
+                ;;
+              front-add-exit)
+                # Panel-only: relay + RU/RU2 front clone for allowlisted exit (bg).
+                echo "== panel front-add-exit $id =="
+                if "${SSH[@]}" "gha@${PANEL}" "sudo $CI front-add-exit $id" \
+                  > "out/${id}-front-add-exit.txt" 2>&1; then
+                  echo "ok front-add-exit $id"
+                else
+                  echo "FAIL front-add-exit $id" | tee -a "out/${id}-front-add-exit.txt"
                 fi
                 continue
                 ;;

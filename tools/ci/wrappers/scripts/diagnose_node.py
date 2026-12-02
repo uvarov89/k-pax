@@ -430,7 +430,7 @@ def panel_diagnose(targets: list[str]) -> int:
     front_pbk = env.get("E2E_FRONT_PBK") or front.get("pbk") or ""
     front_sid = env.get("E2E_FRONT_SID") or front.get("sid") or ""
 
-    port_map = {"de": 2443, "fi": 2444, "pl": 2445}
+    port_map = {"de": 2443, "fi": 2444, "pl": 2445, "bg": 2446}
 
     for nid in targets:
         print(f"\n======== diagnose node={nid} ========")
@@ -613,7 +613,7 @@ elif rpub is None:
             if not hop2:
                 fail = 1
         # panel relay ports
-        for rp in (28443, 28444, 28445):
+        for rp in (28443, 28444, 28445, 28446):
             print(f"hop panel_local_relay:{rp}", "OPEN" if tcp("127.0.0.1", rp) else "CLOSED_or_remote")
 
         # SoftProbe paths

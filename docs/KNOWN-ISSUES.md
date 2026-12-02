@@ -15,7 +15,7 @@
 | `deploy.yml`/`rollback.yml` raw sudo | High | Fixed in code | Use `kpax-ci deploy-install` / `rollback`. |
 | BG exit SoftProbe/DNS | High | **Fixed 2026-12-02** | Panel→root: `dns-local`→`1.1.1.1` (`server`/`server_port`, not `address`); CI-E2E sync; SoftProbe direct OK. `enabled: true`. |
 | BG `gha@` SSH | Med | Open | Health/node-ops direct SSH Permission denied; use panel jump / deep-diag / `remote-dns-fix`. |
-| BG RU/RU2 front | Low | Open | No `to-bg` on fronts yet — direct `:443` only. |
+| BG RU/RU2 front | Med | In progress | `front-add-exit bg` → `:2446` + relay `28446`; verify SoftProbe front-bg after apply. |
 | Cloudflare scoped token | Med | Optional | Until secret set, DNS ops limited. |
 | Multi-region E2E vantage | Low | Open | Single panel vantage today. |
 

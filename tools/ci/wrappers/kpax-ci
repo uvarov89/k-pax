@@ -99,8 +99,12 @@ case "$CMD" in
   wrappers-install)
     exec bash "$SCRIPTS/wrappers_install.sh" "$@"
     ;;
+  remote-dns-fix)
+    # Panel → root@exit (panel SSH key). Allowlisted node ids only.
+    exec python3 "$SCRIPTS/remote_dns_fix.py" "$@"
+    ;;
   *)
-    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install}"
+    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install|remote-dns-fix}"
     exit 2
     ;;
 esac

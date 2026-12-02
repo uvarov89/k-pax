@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       action:
-        description: 'diag | health | validate-singbox | sync-users | restart | list-backups'
+        description: 'diag | health | validate-singbox | sync-users | restart | list-backups | remote-dns-fix'
         required: true
         default: 'diag'
         type: choice
@@ -21,8 +21,9 @@ on:
           - sync-users
           - restart
           - list-backups
+          - remote-dns-fix
       targets:
-        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru,ru2'
+        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru,ru2 (remote-dns-fix: exit id; runs on panel)'
         required: true
         default: 'panel,pl'
         type: string
@@ -102,6 +103,17 @@ jobs:
               list-backups)
                 [[ "$id" == "panel" ]] || continue
                 remote="sudo $CI list-backups"
+                ;;
+              remote-dns-fix)
+                # Panel jump root@exit — gha often has no key on BG.
+                echo "== panel remote-dns-fix $id =="
+                if "${SSH[@]}" "gha@${PANEL}" "sudo $CI remote-dns-fix $id" \
+                  > "out/${id}-remote-dns-fix.txt" 2>&1; then
+                  echo "ok remote-dns-fix $id"
+                else
+                  echo "FAIL remote-dns-fix $id" | tee -a "out/${id}-remote-dns-fix.txt"
+                fi
+                continue
                 ;;
               *) echo "FAIL bad action"; exit 1 ;;
             esac

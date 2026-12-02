@@ -541,9 +541,10 @@ if not rpub:
             dns_out = ssh_py(key, kh, host, dns_remote)
             print("--- exit DNS ---")
             print(redact(dns_out)[:3500])
+            # Only trust explicit FAIL markers from the remote script. Do not
+            # treat "RESOLVE 127.0.0.1 FAIL" alone as fatal — dig always probes
+            # 127.0.0.1, so that substring appears even when dns-local is 1.1.1.1.
             if "FAIL root_cause=" in dns_out or "FAIL public_dns" in dns_out:
-                fail = 1
-            if "RESOLVE 127.0.0.1 FAIL" in dns_out and "singbox_dns_servers" in dns_out and "127.0.0.1" in dns_out:
                 fail = 1
         except Exception as e:
             print("exit_dns_check FAIL", type(e).__name__)

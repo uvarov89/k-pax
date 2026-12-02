@@ -18,7 +18,7 @@ on:
         type: choice
         options: [get, diff, apply, patch, rollback, deadman-cancel, deadman-status, deadman-drill]
       targets:
-        description: 'Comma host ids: panel,de,fi,pl,ru,ru2'
+        description: 'Comma host ids: panel,de,fi,pl,bg,ru,ru2'
         required: true
         default: 'panel'
         type: string

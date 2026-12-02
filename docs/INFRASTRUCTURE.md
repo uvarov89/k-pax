@@ -17,7 +17,7 @@ Cloudflare (k-pax.space DNS; cdn proxied) ──► Panel VPS (Caddy → k-pax :
     │                                              ├─ kpax-front-relay :28443-28445
     │                                              └─ SSH push users → nodes
     │
-    ├─ RU / RU2 fronts (:2443 DE, :2444 FI, :2445 PL) ──Reality──► DE/FI/PL exits :443
+    ├─ RU / RU2 fronts (:2443 DE, :2444 FI, :2445 PL, :2446 BG) ──Reality──► exits :443 (via panel relay 28443–28446)
     └─ Direct Reality to DE/FI/PL :443 (path-dependent from RF)
 
 X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF HTML)
@@ -31,7 +31,7 @@ X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF 
 | de | `31.77.116.51` | `files.nastolkashop.store` | Exit Reality DE | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** (2026-11-27) | SSH from panel; `gha`→`kpax-ci` |
 | fi | `144.31.169.6` | `static.nastolkashop.store` | Exit Reality FI | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** | same |
 | pl | `2.26.225.213` | `pl.k-pax.space` | Exit Reality PL | Linux | **NEEDS VERIFY** | SoftProbe direct+RU+RU2 OK **CONFIRMED 2026-11-29** (DNS+shared UUID restored) | same |
-| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: true` SoftProbe direct OK **CONFIRMED 2026-12-02** (HTTP 204, egress `79.124.7.111`; earlier DNS/`address` schema + CI-E2E sync fixed via panel→root). No RU/RU2 `to-bg` front yet. | Panel→`root@bg` OK; **`gha@bg` Permission denied** (health `include_bg` / node-ops direct SSH fail — use panel jump / deep-diag) |
+| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: true` SoftProbe direct OK **CONFIRMED 2026-12-02**; RU/RU2 front `:2446` via relay `28446` (see `front-add-exit`). | Panel→`root@bg` OK; **`gha@bg` Permission denied** (use panel jump / deep-diag) |
 | ru | `195.133.45.167` | `media.nastolkashop.store` | RU front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED** | Prefer jump from panel (hoster SSH filter) |
 | ru2 | `152.228.112.142` | dual-A `media` | RU2 front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED 2026-11-29** (Caddy TLS1.3 for Reality handshake) | same |
 | xplm | `45.133.209.80` | `x-plm.online` | Brand edge → panel | Linux | **NEEDS VERIFY** | active **CONFIRMED** (docs) | SSH `xplm` |
@@ -41,8 +41,8 @@ X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF 
 | Component | Ports |
 |-----------|-------|
 | Panel Caddy | 80/443 → `k-pax` `127.0.0.1:8787` |
-| Front Reality | 2443 (DE), 2444 (FI), 2445 (PL); camouflage 443 / handshake 8446 |
-| Panel TCP relay | 28443→DE, 28444→FI, 28445→PL |
+| Front Reality | 2443 (DE), 2444 (FI), 2445 (PL), 2446 (BG); camouflage 443 / handshake 8446 |
+| Panel TCP relay | 28443→DE, 28444→FI, 28445→PL, 28446→BG |
 | Exit Reality | 443 (+ self-steal 2053 historically) |
 | SSH | 22 |
 

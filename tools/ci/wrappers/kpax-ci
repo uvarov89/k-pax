@@ -103,8 +103,12 @@ case "$CMD" in
     # Panel → root@exit (panel SSH key). Allowlisted node ids only.
     exec python3 "$SCRIPTS/remote_dns_fix.py" "$@"
     ;;
+  front-add-exit)
+    # Panel → relay + RU/RU2 clone + exit UUID ensure (allowlisted exits).
+    exec python3 "$SCRIPTS/remote_front_add_exit.py" "$@"
+    ;;
   *)
-    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install|remote-dns-fix}"
+    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install|remote-dns-fix|front-add-exit}"
     exit 2
     ;;
 esac

@@ -14,7 +14,7 @@ from diagnose_node import softprobe_one
 from route_repair import apply as apply_repair
 
 FRONTS={"ru":"195.133.45.167","ru2":"152.228.112.142"}
-EXITS={"de":("31.77.116.51",2443),"fi":("144.31.169.6",2444),"pl":("2.26.225.213",2445)}
+EXITS={"de":("31.77.116.51",2443),"fi":("144.31.169.6",2444),"pl":("2.26.225.213",2445),"bg":("79.124.7.111",2446)}
 HOSTS={**FRONTS,**{k:v[0] for k,v in EXITS.items()}}
 # Secrets remain in remote root processes or panel process memory; never print.
 # Export only hashes and equality-relevant fields, not full configuration.

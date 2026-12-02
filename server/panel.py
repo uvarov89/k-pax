@@ -11606,6 +11606,7 @@ BOT_INFO = """K-Pax — интернет без рекламы.
 Статус сети: https://k-pax.space/status
 Новости: https://t.me/kpaxvpn
 Поддержка: support@k-pax.space
+Менеджер: https://t.me/k_pax_space
 Бот: @KPax_Space_bot""" % APPS_HINT
 
 

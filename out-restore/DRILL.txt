@@ -1,0 +1,5 @@
+users_count=86
+active_users=34
+node_singbox_files=5
+STATUS=OK isolated restore drill
+plaintext_wiped=yes

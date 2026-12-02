@@ -75,6 +75,7 @@ def main() -> None:
     de = by_id.get("de") or {}
     fi = by_id.get("fi") or {}
     pl = by_id.get("pl") or {}
+    bg = by_id.get("bg") or {}
 
     def req(node: dict, *keys: str) -> str:
         for k in keys:
@@ -128,10 +129,16 @@ def main() -> None:
         f"E2E_PL_SNI={req(pl, 'reality_sni', 'self_domain') or 'pl.k-pax.space'}",
         f"E2E_PL_PBK={req(pl, 'pbk')}",
         f"E2E_PL_SID={req(pl, 'sid')}",
+        # BG optional (may be disabled); include when host present
+        f"E2E_BG_HOST={req(bg, 'host')}",
+        f"E2E_BG_SNI={req(bg, 'reality_sni', 'self_domain')}",
+        f"E2E_BG_PBK={req(bg, 'pbk')}",
+        f"E2E_BG_SID={req(bg, 'sid')}",
         # Expected egress IPs for SoftProbe validation
         f"E2E_EXPECT_DE_IP={req(de, 'host')}",
         f"E2E_EXPECT_FI_IP={req(fi, 'host')}",
         f"E2E_EXPECT_PL_IP={req(pl, 'host')}",
+        f"E2E_EXPECT_BG_IP={req(bg, 'host')}",
     ]
     missing_ru = [
         name

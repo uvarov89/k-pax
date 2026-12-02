@@ -309,7 +309,8 @@ def softprobe_one(
             except Exception:
                 pass
             if code in ("200", "204"):
-                if not expect_ip or not ip_got or ip_got != expect_ip:
+                # Empty expect_ip = accept any egress (still require HTTP success).
+                if expect_ip and (not ip_got or ip_got != expect_ip):
                     detail = f"HTTP {code} egress={ip_got} expect={expect_ip}"
                     # retry
                     continue
@@ -521,13 +522,16 @@ print('listen_127_0_0_1_53', 'yes' if listen_local else 'no')
 print('listen_127_0_0_53_53', 'yes' if listen_stub else 'no')
 for ln in ss.splitlines():
     if ':53' in ln: print('LISTEN53', ln[:160])
-# resolve probes
+# resolve probes — prefer dig; fall back to TCP/53 when dig binary missing
 def dig(server):
     try:
         out=subprocess.check_output(['dig','+time=2','+tries=1','+short','@'+server,'www.gstatic.com','A'], text=True, stderr=subprocess.STDOUT, timeout=5)
         ok=bool(re.search(r'\d+\.\d+\.\d+\.\d+', out or ''))
         print('RESOLVE', server, 'OK' if ok else 'FAIL', (out or '').strip().splitlines()[:2])
         return ok
+    except FileNotFoundError:
+        print('RESOLVE', server, 'SKIP dig_missing')
+        return None
     except Exception as e:
         print('RESOLVE', server, 'FAIL', type(e).__name__); return False
 r1=dig('127.0.0.1'); r53=dig('127.0.0.53'); rpub=dig('1.1.1.1')
@@ -535,8 +539,16 @@ points_local = any(a=='127.0.0.1' or str(a).startswith('127.0.0.1:') for _,a in 
 if points_local and not listen_local:
     print('FAIL root_cause=singbox_dns-local_to_127.0.0.1_but_no_listener (DE/FI have unbound; PL only systemd-resolved stub)')
     print('HINT patch set:dns.server.dns-local.address=1.1.1.1  OR  address=127.0.0.53')
-if not rpub:
+if rpub is False:
     print('FAIL public_dns_1.1.1.1_unreachable_from_exit')
+elif rpub is None:
+    # dig absent — TCP smoke to 1.1.1.1:53 (same as remote-dns-fix)
+    import socket
+    try:
+        socket.create_connection(('1.1.1.1', 53), timeout=3).close()
+        print('RESOLVE 1.1.1.1 TCP53 OK (dig missing)')
+    except OSError as e:
+        print('FAIL public_dns_1.1.1.1_unreachable_from_exit', type(e).__name__)
 """
             dns_out = ssh_py(key, kh, host, dns_remote)
             print("--- exit DNS ---")

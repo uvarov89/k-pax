@@ -4915,15 +4915,16 @@ col.extend {{ width:15rem; }}
 th, td {{ text-align:left; padding:.7rem .75rem; border-bottom:1px solid #2c3648; vertical-align:middle; }}
 th {{ color:#93a0b5; font-size:.82rem; font-weight:650; }}
 tr:last-child td {{ border-bottom:0; }}
-.tablewrap.people td:first-child, .tablewrap.people td:nth-child(4), .tablewrap.people td:nth-child(5) {{ white-space:nowrap; }}
+.tablewrap.people td:first-child, .tablewrap.people td:nth-child(4), .tablewrap.people td:nth-child(5), .tablewrap.people td:nth-child(6) {{ white-space:nowrap; }}
 .tablewrap.people td:nth-child(3) {{ white-space:normal; }}
-.tablewrap.people td:nth-child(6) {{ white-space:nowrap; overflow:visible; }}
-.tablewrap.people td:nth-child(7), .tablewrap.people td:nth-child(8) {{ overflow:hidden; }}
+.tablewrap.people td:nth-child(7) {{ white-space:nowrap; overflow:visible; }}
+.tablewrap.people td:nth-child(8), .tablewrap.people td:nth-child(9) {{ overflow:hidden; }}
 .os-marks {{
   display:inline-block; font-size:.78rem; font-weight:700; letter-spacing:.04em;
   color:#8ee0c0; white-space:nowrap; vertical-align:middle;
 }}
 .tablewrap.people td.os-cell {{ max-width:7rem; white-space:nowrap; }}
+.tablewrap.people td.ver-cell {{ max-width:6.5rem; white-space:nowrap; font-variant-numeric:tabular-nums; color:#c8d0dc; }}
 .tablewrap .linkline {{ margin-top:0; width:100%; min-width:0; }}
 .tablewrap p.link {{ display:block; max-width:none; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; word-break:normal; }}
 .tablewrap button {{ margin-top:0; }}
@@ -6353,6 +6354,7 @@ USER_SORTS = (
     "id",
     "contact",
     "os",
+    "version",
     "status",
     "paid",
     "last_paid",
@@ -7546,6 +7548,7 @@ def person_rows() -> list[dict]:
         )
     }
     platform_db: dict[str, dict[str, float]] = {}
+    version_db: dict[str, str] = {}
     since = now_ts() - int(CLIENT_TTL)
     try:
         for uk, plat, last_at in conn.execute(
@@ -7561,6 +7564,27 @@ def person_rows() -> list[dict]:
             platform_db.setdefault(str(uk), {})[str(plat)] = float(last_at or 0)
     except sqlite3.Error:
         platform_db = {}
+    try:
+        # Latest non-empty app_version per user within CLIENT_TTL.
+        for uk, ver in conn.execute(
+            """
+            SELECT e.user_key, e.app_version
+            FROM client_events e
+            INNER JOIN (
+              SELECT user_key, MAX(created_at) AS mx
+              FROM client_events
+              WHERE created_at >= ?
+                AND app_version IS NOT NULL
+                AND TRIM(app_version) != ''
+              GROUP BY user_key
+            ) t ON e.user_key = t.user_key AND e.created_at = t.mx
+            WHERE e.app_version IS NOT NULL AND TRIM(e.app_version) != ''
+            """,
+            (since,),
+        ):
+            version_db[str(uk)] = str(ver).strip()[:32]
+    except sqlite3.Error:
+        version_db = {}
     conn.close()
     rows = []
     for user in users:
@@ -7593,6 +7617,7 @@ def person_rows() -> list[dict]:
                 "last_paid": last_paid.get(int(user["id"]), 0),
                 "platforms": platforms,
                 "os": ",".join(platforms),
+                "version": version_db.get(key) or "",
             }
         )
     return rows
@@ -7614,6 +7639,8 @@ def sort_people(rows: list[dict], sort: str, direction: str) -> list[dict]:
             return row["contact"].lower()
         if sort == "os":
             return row.get("os") or ""
+        if sort == "version":
+            return row.get("version") or ""
         if sort == "status":
             return 1 if row["enabled"] else 0
         if sort == "paid":
@@ -7674,8 +7701,10 @@ def users_page(query: str, notice: str = "", error: str = "") -> tuple[int, str,
         presence = "онлайн" if row["online"] else "не в сети"
         speed = bps_text(row["speed"]) if row["online"] else "—"
         last = fmt(int(row["last_paid"])) if row["last_paid"] else "—"
+        ver = str(row.get("version") or "").strip()
         body_rows.append(
             "<tr><td><a href='%s'><b>%s</b></a></td><td>%s</td><td class='os-cell'>%s</td>"
+            "<td class='ver-cell'>%s</td>"
             "<td>%s</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
             "<td>%s</td><td>%s</td><td>%s</td></tr>"
             % (
@@ -7683,6 +7712,7 @@ def users_page(query: str, notice: str = "", error: str = "") -> tuple[int, str,
                 html.escape(row["public_id"]),
                 html.escape(row["contact"]) + (brand_badge(row["brand"]) if not is_xplm() else ""),
                 platforms_cell(list(row.get("platforms") or [])),
+                html.escape(ver) if ver else "—",
                 account,
                 int(row["paid"]),
                 html.escape(last),
@@ -7709,6 +7739,7 @@ def users_page(query: str, notice: str = "", error: str = "") -> tuple[int, str,
                     th("Номер", "id"),
                     th("Контакт", "contact"),
                     th("ОС", "os"),
+                    th("Версия", "version"),
                     th("Статус", "status"),
                     th("Оплаты", "paid"),
                     th("Последняя оплата", "last_paid"),
@@ -7720,7 +7751,7 @@ def users_page(query: str, notice: str = "", error: str = "") -> tuple[int, str,
                     th("До", "until"),
                 ]
             ),
-            "".join(body_rows) or "<tr><td colspan='12'>Пока пусто.</td></tr>",
+            "".join(body_rows) or "<tr><td colspan='13'>Пока пусто.</td></tr>",
             pager,
         )
     )

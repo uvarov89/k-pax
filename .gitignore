@@ -111,3 +111,15 @@ third_party/sing_box/ios/Frameworks/Libbox.xcframework/
 *.p8
 *.p12
 *-ed25519-secrets*.json
+
+# Local operator scratch / Sysinternals (see archive/ops-scratch-20261202)
+tools/_ops_*.py
+tools/_tmp_*
+tools/_make_play_icons.py
+tools/handle/
+tools/handle.zip
+tools/_archived_kpax_design_backups/
+out-restore/
+docs/mockups/
+.kpax-design-backups/
+_tmp_screens.json

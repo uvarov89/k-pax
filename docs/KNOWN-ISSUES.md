@@ -13,7 +13,9 @@
 | Egress IP not always checked | Med | Fixed in code | Compare to `E2E_EXPECT_*` when set. |
 | PL failure still greened workflow | High | Fixed in code | `PL_PATH=FAIL` ⇒ `STATUS=FAIL`. |
 | `deploy.yml`/`rollback.yml` raw sudo | High | Fixed in code | Use `kpax-ci deploy-install` / `rollback`. |
-| BG exit offline | Low | Accepted | `enabled: false`. |
+| BG exit SoftProbe/DNS | High | **Fixed 2026-12-02** | Panel→root: `dns-local`→`1.1.1.1` (`server`/`server_port`, not `address`); CI-E2E sync; SoftProbe direct OK. `enabled: true`. |
+| BG `gha@` SSH | Med | Open | Health/node-ops direct SSH Permission denied; use panel jump / deep-diag / `remote-dns-fix`. |
+| BG RU/RU2 front | Low | Open | No `to-bg` on fronts yet — direct `:443` only. |
 | Cloudflare scoped token | Med | Optional | Until secret set, DNS ops limited. |
 | Multi-region E2E vantage | Low | Open | Single panel vantage today. |
 

@@ -74,7 +74,7 @@ CONFIRM: CONFIGOPS
 | panel | 77.221.154.107 | panel + relay + Caddy | OK |
 | de / fi / pl | 31.77.116.51 / 144.31.169.6 / 2.26.225.213 | exits | SoftProbe OK direct + RU + RU2 |
 | ru / ru2 | 195.133.45.167 / 152.228.112.142 | fronts | OK (RU2 Caddy TLS1.3 fixed) |
-| bg | 79.124.7.111 | disabled | — |
+| bg | 79.124.7.111 | SoftProbe direct OK (2026-12-02); no RU front; `gha@` SSH denied | panel→root |
 | xplm | 45.133.209.80 | brand edge | — |
 
 ## Architecture short

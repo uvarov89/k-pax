@@ -135,6 +135,48 @@ try:
     ):
         print(" ", row)
 
+    # Funnel split: connect_ok without traffic_confirmed is common on older
+    # builds that never emitted the latter; probe_fail/failover are SoftProbe hops.
+    print("funnel_by_brand")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(brand,'?'), event, COUNT(*)
+        FROM client_events
+        WHERE created_at>? AND event IN (
+          'connect_start','connect_ok','traffic_confirmed',
+          'probe_fail','failover_try','tunnel_drop','connect_fail'
+        )
+        GROUP BY 1,2 ORDER BY 1,3 DESC
+        """,
+        (since,),
+    ):
+        print(" ", row[0], row[1], row[2])
+
+    print("funnel_by_brand_version")
+    for row in conn.execute(
+        """
+        SELECT COALESCE(brand,'?'), COALESCE(platform,'?'), COALESCE(app_version,'?'),
+               SUM(CASE WHEN event='connect_start' THEN 1 ELSE 0 END),
+               SUM(CASE WHEN event='connect_ok' THEN 1 ELSE 0 END),
+               SUM(CASE WHEN event='traffic_confirmed' THEN 1 ELSE 0 END),
+               SUM(CASE WHEN event='probe_fail' THEN 1 ELSE 0 END)
+        FROM client_events WHERE created_at>?
+        GROUP BY 1,2,3
+        HAVING SUM(CASE WHEN event IN (
+          'connect_start','connect_ok','traffic_confirmed','probe_fail'
+        ) THEN 1 ELSE 0 END) > 0
+        ORDER BY 5 DESC, 4 DESC LIMIT 40
+        """,
+        (since,),
+    ):
+        print(
+            " ",
+            row[0],
+            row[1],
+            row[2],
+            "start=%s ok=%s traffic=%s probe_fail=%s" % (row[3], row[4], row[5], row[6]),
+        )
+
     print("connect_ok_by_country")
     for row in conn.execute(
         """

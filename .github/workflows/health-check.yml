@@ -63,6 +63,9 @@ jobs:
           run_one pl 2.26.225.213 exit
           run_one ru 195.133.45.167 front
           run_one ru2 152.228.112.142 front
+          # BG is optional: often disabled in panel-config when SoftProbe/DNS is dead.
+          # include_bg=true still probes SSH health; do not treat as fleet-wide outage
+          # when the node is intentionally offline — prefer deep-diag targets=bg.
           if [[ "${INCLUDE_BG}" == "true" ]]; then
             run_one bg 79.124.7.111 exit
           fi

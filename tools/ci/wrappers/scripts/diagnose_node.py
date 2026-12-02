@@ -442,6 +442,7 @@ def panel_diagnose(targets: list[str]) -> int:
         panel_pbk = n.get("pbk") or ""
         panel_sid = str(n.get("sid") or "")
         panel_sni = n.get("reality_sni") or n.get("self_domain") or ""
+        enabled = n.get("enabled", True) is not False
         print(
             "panel_meta",
             "host",
@@ -453,8 +454,13 @@ def panel_diagnose(targets: list[str]) -> int:
             "pbk_sha12",
             sha12(panel_pbk),
             "enabled",
-            n.get("enabled", True),
+            enabled,
         )
+        # Disabled exits stay in config for inventory but must not fail fleet diagnose
+        # (SoftProbe/DNS often dead — that is why they were disabled).
+        if not enabled:
+            print("SKIP disabled node (no SoftProbe) — enable in panel-config to diagnose live path")
+            continue
 
         # Live shape on exit
         try:

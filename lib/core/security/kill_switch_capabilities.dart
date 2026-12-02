@@ -53,8 +53,10 @@ class KillSwitchCapabilities {
       case KillSwitchSupport.implementedUnverified:
         if (!kIsWeb && Platform.isWindows) {
           return 'Windows WFP kill switch is experimental and default OFF. '
-              'Enable only on a test box; on failure the app clears filters '
-              'and turns the flag off. Physical leak matrix is not signed off.';
+              'When enabled, persistent filters + optional KpaxWfpWatchdog '
+              'hold the block if the app/engine crashes; uninstall clears. '
+              'Enable failure clears filters and turns the flag off. '
+              'Physical leak matrix is not signed off.';
         }
         return 'Android/iOS kill-switch code paths exist; physical leak matrix '
             '(crash/sleep/roam/reboot/DNS/IP/IPv6) is not signed off.';

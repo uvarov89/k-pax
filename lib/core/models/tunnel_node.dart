@@ -1,4 +1,14 @@
-enum TunnelKind { reality, grpc, hy2, tuic, message, shadowsocks, tls }
+enum TunnelKind {
+  reality,
+  grpc,
+  hy2,
+  tuic,
+  message,
+  shadowsocks,
+  tls,
+  wireguard,
+  amneziaWg,
+}
 
 class TunnelNode {
   const TunnelNode({

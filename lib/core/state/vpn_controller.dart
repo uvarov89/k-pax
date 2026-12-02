@@ -1690,9 +1690,8 @@ class VpnController extends ChangeNotifier {
       TunnelProtocol.grpc => TunnelKind.grpc,
       TunnelProtocol.tuic => TunnelKind.tuic,
       TunnelProtocol.message => TunnelKind.message,
-      // Non-default WG/AmneziaWG: no TunnelKind yet — fall through to auto chain
-      // so Happ/Hiddify Reality export paths stay intact.
-      TunnelProtocol.wireguard || TunnelProtocol.amneziaWg => null,
+      TunnelProtocol.wireguard => TunnelKind.wireguard,
+      TunnelProtocol.amneziaWg => TunnelKind.amneziaWg,
     };
     if (forced == null) return chain;
     if (!proSettings.protocolFallback) return [forced];
@@ -2360,6 +2359,8 @@ class VpnController extends ChangeNotifier {
     TunnelKind.message => 4,
     TunnelKind.tls => 5,
     TunnelKind.shadowsocks => 6,
+    TunnelKind.wireguard => 7,
+    TunnelKind.amneziaWg => 8,
   };
 
   static bool _looksLikeEmail(String raw) {

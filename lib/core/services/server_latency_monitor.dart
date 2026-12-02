@@ -43,6 +43,8 @@ class ServerLatencyMonitor extends ChangeNotifier {
     TunnelKind.message => 4,
     TunnelKind.tls => 5,
     TunnelKind.shadowsocks => 6,
+    TunnelKind.wireguard => 7,
+    TunnelKind.amneziaWg => 8,
   };
   static String _key(TunnelNode node) =>
       '${node.countryId}|${node.kind}|${node.host}|${node.port}';

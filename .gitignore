@@ -110,3 +110,4 @@ third_party/sing_box/ios/Frameworks/Libbox.xcframework/
 *.pem
 *.p8
 *.p12
+*-ed25519-secrets*.json

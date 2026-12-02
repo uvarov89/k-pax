@@ -30,6 +30,12 @@ Owner-approved evaluation only. **No custom cryptography.** Pilots must use main
 4. Document fingerprint/ops risk honestly in release notes.
 5. No production mutate without CONFIRM + Environment approval.
 
-## Status
+## Status (2026-11-29, roadmap #29)
 
-Evaluation document only. No protocol pilot is claimed shipped by this file alone.
+| Layer | WireGuard | AmneziaWG |
+|-------|-----------|-----------|
+| Client subscription parse (`wireguard://`, `wg://`, `amneziawg://`, sing-box/Clash) | **Done** — `TunnelKind.wireguard`, sing-box legacy outbound map | **Done** — `TunnelKind.amneziaWg`, `jc`/`jmin`/`jmax`/`s1`–`s2`/`h1`–`h4` when present |
+| Server key + staging provision | **Done (staging)** — `server/wg_keys.py`, `server/wg_provision.py`, `KPAX_WG_ENABLED` default **false** | Same helpers + Amnezia param validation |
+| VPN engine / SoftProbe Connected | **Not device-gated yet** — `WireGuardOption.engineReady` stays false; explicit protocol in UI only | Same |
+
+Production default path remains VLESS + REALITY. WG pilots require owner sign-off + live SoftProbe matrix before changing Auto or panel defaults.

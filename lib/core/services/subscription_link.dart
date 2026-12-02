@@ -149,6 +149,9 @@ bool looksLikeShare(String raw) {
       text.contains('hy2://') ||
       text.contains('hysteria2://') ||
       text.contains('tuic://') ||
+      text.contains('wireguard://') ||
+      text.contains('wg://') ||
+      text.contains('amneziawg://') ||
       RegExp(r'(^|\s)ss://').hasMatch(text);
 }
 
@@ -243,6 +246,10 @@ TunnelNode? _parseLine(String line) {
       node = _trojan(line);
     } else if (lower.startsWith('ss://')) {
       node = _shadowsocks(line);
+    } else if (lower.startsWith('amneziawg://')) {
+      node = _wireguardUri(line, amnezia: true);
+    } else if (lower.startsWith('wireguard://') || lower.startsWith('wg://')) {
+      node = _wireguardUri(line, amnezia: false);
     }
     return node != null && _complete(node) ? node : null;
   } catch (_) {
@@ -253,8 +260,344 @@ TunnelNode? _parseLine(String line) {
 bool _complete(TunnelNode node) {
   if (node.host.isEmpty || node.port <= 0 || node.port > 65535) return false;
   final out = node.outbound;
-  final secret = (out['uuid'] ?? out['password'] ?? '').toString();
+  final type = (out['type'] ?? '').toString().toLowerCase();
+  if (type == 'wireguard' || type == 'amneziawg') {
+    return _wireguardOutboundComplete(out);
+  }
+  final secret = (out['uuid'] ?? out['password'] ?? out['private_key'] ?? '').toString();
   return secret.isNotEmpty;
+}
+
+bool _wireguardOutboundComplete(Map<String, Object?> out) {
+  final priv = (out['private_key'] ?? '').toString();
+  if (priv.isEmpty) return false;
+  final peerKey = (out['peer_public_key'] ?? '').toString();
+  if (peerKey.isNotEmpty) return true;
+  final peers = out['peers'];
+  if (peers is List && peers.isNotEmpty) {
+    final first = peers.first;
+    if (first is Map) {
+      final map = Map<String, Object?>.from(first);
+      return (map['public_key'] ?? '').toString().isNotEmpty;
+    }
+  }
+  return false;
+}
+
+bool _hasAwgObfuscation(Map<String, Object?> out) {
+  for (final key in ['jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4', 'h1', 'h2', 'h3', 'h4']) {
+    final value = out[key];
+    if (value == null) continue;
+    if (value is num && value != 0) return true;
+    if (value is String && value.isNotEmpty) return true;
+  }
+  final awg = out['awg'];
+  return awg is Map && awg.isNotEmpty;
+}
+
+TunnelKind _wireguardKind(Map<String, Object?> outbound, {bool forceAmnezia = false}) {
+  if (forceAmnezia) return TunnelKind.amneziaWg;
+  final type = (outbound['type'] ?? '').toString().toLowerCase();
+  if (type == 'amneziawg') return TunnelKind.amneziaWg;
+  if (_hasAwgObfuscation(outbound)) return TunnelKind.amneziaWg;
+  return TunnelKind.wireguard;
+}
+
+List<String> _localAddresses(Object? raw, [String? single]) {
+  if (raw is List) {
+    return [
+      for (final item in raw)
+        if (item != null && item.toString().isNotEmpty) _withCidr(item.toString()),
+    ];
+  }
+  if (raw is String && raw.isNotEmpty) {
+    return [
+      for (final part in raw.split(','))
+        if (part.trim().isNotEmpty) _withCidr(part.trim()),
+    ];
+  }
+  if (single != null && single.isNotEmpty) return [_withCidr(single)];
+  return const ['10.66.66.2/32'];
+}
+
+String _withCidr(String value) => value.contains('/') ? value : '$value/32';
+
+/// Query parsers often turn `+` into spaces; WireGuard keys are base64.
+String _wgKeyFromQuery(Map<String, String> query, List<String> names) {
+  for (final name in names) {
+    final raw = query[name];
+    if (raw == null || raw.isEmpty) continue;
+    return raw.replaceAll(' ', '+');
+  }
+  return '';
+}
+
+Map<String, Object?> _wireguardOutboundShell({
+  required String host,
+  required int port,
+  required String privateKey,
+  required String peerPublicKey,
+  required List<String> localAddress,
+  int? mtu,
+  String? preSharedKey,
+  List<int>? reserved,
+  bool amnezia = false,
+}) {
+  final type = amnezia ? 'amneziawg' : 'wireguard';
+  return {
+    'type': type,
+    'tag': 'proxy',
+    'server': host,
+    'server_port': port,
+    'private_key': privateKey,
+    'peer_public_key': peerPublicKey,
+    'local_address': localAddress,
+    if (mtu != null) 'mtu': mtu,
+    if (preSharedKey != null && preSharedKey.isNotEmpty) 'pre_shared_key': preSharedKey,
+    if (reserved != null && reserved.length == 3) 'reserved': reserved,
+  };
+}
+
+void _applyAwgFields(Map<String, Object?> target, Map<String, String> q) {
+  void putInt(String outKey, Iterable<String> keys) {
+    for (final key in keys) {
+      final parsed = _int(q[key]);
+      if (parsed != null) {
+        target[outKey] = parsed;
+        return;
+      }
+    }
+  }
+
+  void putHeader(String outKey, Iterable<String> keys) {
+    for (final key in keys) {
+      final value = q[key];
+      if (value == null || value.isEmpty) continue;
+      target[outKey] = value;
+      return;
+    }
+  }
+
+  putInt('jc', ['jc', 'Jc', 'JC']);
+  putInt('jmin', ['jmin', 'Jmin', 'JMIN']);
+  putInt('jmax', ['jmax', 'Jmax', 'JMAX']);
+  putInt('s1', ['s1', 'S1']);
+  putInt('s2', ['s2', 'S2']);
+  putInt('s3', ['s3', 'S3']);
+  putInt('s4', ['s4', 'S4']);
+  putHeader('h1', ['h1', 'H1']);
+  putHeader('h2', ['h2', 'H2']);
+  putHeader('h3', ['h3', 'H3']);
+  putHeader('h4', ['h4', 'H4']);
+  final awg = q['awg'];
+  if (awg != null && awg.isNotEmpty) {
+    try {
+      final decoded = jsonDecode(awg);
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          target[entry.key.toString()] = entry.value;
+        }
+      }
+    } catch (_) {}
+  }
+}
+
+void _flattenAwgBlock(Map<String, Object?> target, Map<String, Object?> awg) {
+  for (final entry in awg.entries) {
+    final key = entry.key.toString();
+    if (key.isEmpty) continue;
+    target[key] = entry.value;
+  }
+}
+
+List<int>? _reservedFromQuery(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  final text = raw.trim();
+  if (text.startsWith('[')) {
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is List && decoded.length == 3) {
+        return [for (final item in decoded) _int(item) ?? 0];
+      }
+    } catch (_) {}
+  }
+  final parts = text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  if (parts.length == 3) {
+    return [for (final part in parts) int.tryParse(part) ?? 0];
+  }
+  return null;
+}
+
+TunnelNode? _wireguardUri(String line, {required bool amnezia}) {
+  var normalized = line;
+  if (normalized.toLowerCase().startsWith('wg://')) {
+    normalized = normalized.replaceFirst(RegExp(r'^wg://', caseSensitive: false), 'wireguard://');
+  }
+  final uri = Uri.parse(normalized);
+  final schemeBody = normalized.substring(normalized.indexOf('://') + 3);
+  if (uri.host.isEmpty && uri.userInfo.isEmpty && !schemeBody.contains('@')) {
+    final fromPayload = _wireguardFromPayload(schemeBody.split('#').first, amnezia: amnezia);
+    if (fromPayload != null) return fromPayload;
+  }
+
+  final query = uri.queryParameters;
+  var privateKey = query['privatekey'] ?? query['private_key'] ?? '';
+  if (privateKey.isEmpty && uri.userInfo.isNotEmpty) {
+    privateKey = Uri.decodeComponent(uri.userInfo.split(':').first);
+  }
+  final peerKey = _wgKeyFromQuery(query, const [
+    'publickey',
+    'public_key',
+    'peer_public_key',
+    'pubkey',
+  ]);
+  final host = uri.host.isNotEmpty ? uri.host : (query['host'] ?? query['endpoint'] ?? '').split(':').first;
+  var port = uri.port;
+  if (port == 0) {
+    final endpoint = query['endpoint'] ?? '';
+    final endpointPort = endpoint.contains(':') ? int.tryParse(endpoint.split(':').last) : null;
+    port = _int(query['port']) ?? _int(query['server_port']) ?? endpointPort ?? 51820;
+  }
+  final localAddress = _localAddresses(
+    query['address'] ?? query['ip'] ?? query['local_address'],
+    query['dns'],
+  );
+  final outbound = _wireguardOutboundShell(
+    host: host,
+    port: port,
+    privateKey: privateKey,
+    peerPublicKey: peerKey,
+    localAddress: localAddress,
+    mtu: _int(query['mtu']),
+    preSharedKey: query['presharedkey'] ?? query['pre_shared_key'],
+    reserved: _reservedFromQuery(query['reserved']),
+    amnezia: amnezia,
+  );
+  _applyAwgFields(outbound, query);
+  if (!amnezia && _hasAwgObfuscation(outbound)) {
+    outbound['type'] = 'amneziawg';
+  }
+  final title = _title(uri);
+  final country = _country(title.isNotEmpty ? title : host);
+  final kind = _wireguardKind(outbound, forceAmnezia: amnezia);
+  return TunnelNode(
+    countryId: country.$1,
+    countryCode: country.$2,
+    countryName: country.$3,
+    kind: kind,
+    host: host,
+    port: port,
+    outbound: outbound,
+  );
+}
+
+TunnelNode? _wireguardFromPayload(String payload, {required bool amnezia}) {
+  final trimmed = payload.trim();
+  if (trimmed.isEmpty) return null;
+  try {
+    final jsonText = utf8.decode(base64.decode(base64.normalize(trimmed)));
+  if (jsonText.trimLeft().startsWith('{')) {
+    final decoded = jsonDecode(jsonText);
+    if (decoded is Map<String, Object?>) {
+      return _wireguardFromConfigMap(decoded, amnezia: amnezia);
+    }
+  }
+  } catch (_) {}
+  if (trimmed.contains('[Interface]')) {
+    return _wireguardFromConf(trimmed, amnezia: amnezia);
+  }
+  return null;
+}
+
+TunnelNode? _wireguardFromConf(String conf, {required bool amnezia}) {
+  String? section;
+  final iface = <String, String>{};
+  final peer = <String, String>{};
+  for (final line in conf.split(RegExp(r'\r?\n'))) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      section = trimmed.substring(1, trimmed.length - 1).toLowerCase();
+      continue;
+    }
+    final split = trimmed.split('=');
+    if (split.length < 2) continue;
+    final key = split.first.trim().toLowerCase();
+    final value = split.sublist(1).join('=').trim();
+    if (section == 'interface') {
+      iface[key] = value;
+    } else if (section == 'peer') {
+      peer[key] = value;
+    }
+  }
+  final endpoint = peer['endpoint'] ?? '';
+  final host = endpoint.contains(':') ? endpoint.split(':').first : endpoint;
+  final port = endpoint.contains(':') ? int.tryParse(endpoint.split(':').last) ?? 51820 : 51820;
+  final outbound = _wireguardOutboundShell(
+    host: host,
+    port: port,
+    privateKey: iface['privatekey'] ?? '',
+    peerPublicKey: peer['publickey'] ?? '',
+    localAddress: _localAddresses(iface['address']),
+    mtu: int.tryParse(iface['mtu'] ?? ''),
+    amnezia: amnezia,
+  );
+  final awgQuery = <String, String>{
+    for (final key in ['jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4', 'h1', 'h2', 'h3', 'h4'])
+      if (iface.containsKey(key)) key: iface[key]!,
+  };
+  _applyAwgFields(outbound, awgQuery);
+  if (!amnezia && _hasAwgObfuscation(outbound)) outbound['type'] = 'amneziawg';
+  final kind = _wireguardKind(outbound, forceAmnezia: amnezia);
+  final country = _country(host);
+  return TunnelNode(
+    countryId: country.$1,
+    countryCode: country.$2,
+    countryName: country.$3,
+    kind: kind,
+    host: host,
+    port: port,
+    outbound: outbound,
+  );
+}
+
+TunnelNode? _wireguardFromConfigMap(Map<String, Object?> map, {required bool amnezia}) {
+  final host = (map['server'] ?? map['host'] ?? '').toString();
+  final port = _int(map['server_port']) ?? _int(map['port']) ?? 51820;
+  final peerKey = (map['peer_public_key'] ?? map['public_key'] ?? map['pubkey'] ?? '').toString();
+  final privateKey = (map['private_key'] ?? map['privatekey'] ?? '').toString();
+  final outbound = _wireguardOutboundShell(
+    host: host,
+    port: port,
+    privateKey: privateKey,
+    peerPublicKey: peerKey,
+    localAddress: _localAddresses(map['local_address'] ?? map['address']),
+    mtu: _int(map['mtu']),
+    preSharedKey: (map['pre_shared_key'] ?? map['preshared_key'])?.toString(),
+    amnezia: amnezia,
+  );
+  final awg = map['awg'];
+  if (awg is Map<String, Object?>) _flattenAwgBlock(outbound, awg);
+  _flattenAwgBlock(
+    outbound,
+    Map<String, Object?>.fromEntries(
+      map.entries.where((e) => RegExp(r'^(jc|jmin|jmax|s[1-4]|h[1-4])$', caseSensitive: false)
+          .hasMatch(e.key.toString())),
+    ),
+  );
+  if (!amnezia && _hasAwgObfuscation(outbound)) outbound['type'] = 'amneziawg';
+  final title = (map['name'] ?? map['title'] ?? host).toString();
+  final country = _country(title);
+  final kind = _wireguardKind(outbound, forceAmnezia: amnezia);
+  return TunnelNode(
+    countryId: country.$1,
+    countryCode: country.$2,
+    countryName: country.$3,
+    kind: kind,
+    host: host,
+    port: port,
+    outbound: outbound,
+  );
 }
 
 String _decodeBody(String raw) {

@@ -125,3 +125,34 @@ class Ed25519Verifier {
   String publicKeyFingerprint() =>
       sha256.convert(publicKeyBytes).toString().substring(0, 16);
 }
+
+/// Dual-root verify for manifest rotation (old + new public keys overlap).
+class Ed25519DualRootVerifier {
+  Ed25519DualRootVerifier({required List<Uint8List> publicKeys})
+      : _keys = publicKeys {
+    for (var i = 0; i < _keys.length; i++) {
+      final k = _keys[i];
+      if (k.length != 32) {
+        throw StateError('dual-root-$i: bad length');
+      }
+      if (k.every((b) => b == 0)) {
+        throw StateError('dual-root-$i: unset public key');
+      }
+    }
+  }
+
+  final List<Uint8List> _keys;
+
+  Future<bool> verifyUtf8Async(
+    String canonicalPayload,
+    String signatureHex,
+  ) async {
+    for (final key in _keys) {
+      final v = Ed25519Verifier(publicKeyBytes: key);
+      if (await v.verifyUtf8Async(canonicalPayload, signatureHex)) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

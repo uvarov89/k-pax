@@ -3,13 +3,17 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Feature-flagged Windows WFP kill switch (roadmap B2).
+/// Feature-flagged Windows WFP kill switch (roadmap P0.6 / B2).
 ///
-/// **Default OFF.** Never leave a machine-wide BLOCK if enable fails —
-/// [enable] clears rules and returns false; callers must flip the settings
-/// flag back to false.
+/// **Default OFF.** Persistent WFP filters + `HKLM\SOFTWARE\K-Pax\KillSwitch`
+/// Armed state survive UI/VPN-engine process death (fail-closed). Optional
+/// `KpaxWfpWatchdog` service re-asserts filters while Armed=1.
 ///
-/// Physical leak matrix (crash/sleep/roam) remains owner status-7.
+/// Explicit [clear] / uninstall `--uninstall-cleanup` restores network.
+/// Enable failure never leaves a partial BLOCK — filters are cleared and
+/// callers must flip the settings flag back to false.
+///
+/// Physical leak matrix (crash/sleep/roam/reboot) remains owner status-7.
 class WindowsWfpKillSwitch {
   WindowsWfpKillSwitch({MethodChannel? channel})
       : _channel = channel ?? const MethodChannel('kpax/wfp');
@@ -25,8 +29,8 @@ class WindowsWfpKillSwitch {
   static bool get isPlatformSupported =>
       debugForceSupported ?? (!kIsWeb && Platform.isWindows);
 
-  /// Install allowlist (VPN process + tunnel/loopback) then block other
-  /// outbound. On any failure: clear filters and return false.
+  /// Install allowlist (VPN process + loopback) then block other outbound.
+  /// On any failure: clear filters and return false.
   Future<bool> enable({required String vpnExecutablePath}) async {
     if (!isPlatformSupported) return false;
     final path = vpnExecutablePath.trim();
@@ -60,5 +64,13 @@ class WindowsWfpKillSwitch {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Optional UI heartbeat for the watchdog (Armed sessions).
+  Future<void> touchHeartbeat() async {
+    if (!isPlatformSupported) return;
+    try {
+      await _channel.invokeMethod<void>('touchHeartbeat');
+    } catch (_) {}
   }
 }

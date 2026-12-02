@@ -9,7 +9,7 @@ This document states what K-Pax / X-Plm **do** and **do not** claim. It is not a
 - Ops gateway: allowlisted `/kpax` commands, CONFIRM gates, production Environment approvals, digest-bound wrappers/config/route repair.
 - Security CI baseline: Gitleaks, CodeQL (Python/Actions), OSV, Syft/Grype, Dependabot review — see `docs/SECURITY-BASELINE.md`. Local Semgrep rules ship via reviewed PRs (no Registry upload of source without separate permission).
 - Payments: Platega invoice uniqueness + transactional grant with duplicate detection (helpers under review in modernization PRs).
-- Kill switch: Windows has **no** persistent WFP fail-closed path; UI must not claim otherwise. Android/iOS paths exist pending device leak matrix sign-off.
+- Kill switch: Windows WFP path is **persistent fail-closed** (filters + HKLM Armed + optional `KpaxWfpWatchdog`) when the user opts in (default OFF). Uninstall runs `--uninstall-cleanup`. Physical crash/sleep/roam matrix still unsigned. Android/iOS paths exist pending device leak matrix sign-off.
 
 ## What we do not claim
 

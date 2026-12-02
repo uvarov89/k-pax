@@ -3,6 +3,9 @@
 
 Usage: kpax-ci remote-dns-fix <node_id>
 Allowlisted exits only. Never prints secrets. Restarts sing-box after check.
+
+Fleet sing-box on DE/FI/PL/BG uses legacy dns.servers[].server (+ server_port);
+`address` is rejected by those builds (unknown field). Match config_patch.py.
 """
 from __future__ import annotations
 
@@ -19,7 +22,6 @@ DNS_OK = re.compile(
     r"127\.0\.0\.1|127\.0\.0\.53|127\.0\.0\.54)(:\d+)?$"
 )
 TARGET_ADDR = "1.1.1.1"
-CFG_PATH = "/etc/sing-box/config.json"
 
 
 def main() -> int:
@@ -46,33 +48,56 @@ def main() -> int:
     key = cfg["ssh_key"]
     kh = cfg.get("known_hosts") or "/etc/k-pax/known_hosts"
 
+    # Remote: backup → patch dns-local to 1.1.1.1 (server/server_port) → check →
+    # restore on failure → restart. Never leave a broken on-disk config.
     remote = r"""
-import json, subprocess, sys
+import json, shutil, subprocess, sys, time
 from pathlib import Path
 path = Path("/etc/sing-box/config.json")
-cfg = json.loads(path.read_text())
+bak = Path("/etc/sing-box/config.json.kpax-dns-bak")
+addr = "1.1.1.1"
+raw = path.read_bytes()
+shutil.copy2(path, bak)
+cfg = json.loads(raw)
 dns = cfg.setdefault("dns", {})
 servers = dns.setdefault("servers", [])
 tag = "dns-local"
-addr = "1.1.1.1"
 found = False
 for s in servers:
-    if isinstance(s, dict) and (s.get("tag") or "") == tag:
-        old = s.get("address") or s.get("server")
-        s["address"] = addr
-        if "server" in s:
-            s["server"] = addr
-        print("patched tag=%s old=%s new=%s" % (tag, old, addr))
-        found = True
-        break
+    if not isinstance(s, dict):
+        continue
+    if (s.get("tag") or "") != tag:
+        continue
+    old = s.get("server") or s.get("address")
+    # Fleet builds reject dns.servers[].address (unknown field).
+    s["server"] = addr
+    s["server_port"] = int(s.get("server_port") or 53)
+    s.pop("address", None)
+    print("patched tag=%s old=%s new=%s server_port=%s" % (tag, old, addr, s["server_port"]))
+    found = True
+    break
 if not found:
-    servers.append({"tag": tag, "address": addr})
-    print("added tag=%s address=%s" % (tag, addr))
+    servers.append({"tag": tag, "server": addr, "server_port": 53})
+    print("added tag=%s server=%s server_port=53" % (tag, addr))
+# Also strip illegal address from any other dns server entries left by a prior bad patch.
+for s in servers:
+    if isinstance(s, dict) and "address" in s:
+        if "server" not in s:
+            s["server"] = s.get("address")
+            s.setdefault("server_port", 53)
+        s.pop("address", None)
+        print("stripped illegal address from tag=%s" % (s.get("tag"),))
 path.write_text(json.dumps(cfg, indent=2) + "\n")
-subprocess.check_call(["sing-box", "check", "-c", str(path)])
+try:
+    subprocess.check_call(["sing-box", "check", "-c", str(path)])
+except subprocess.CalledProcessError:
+    shutil.copy2(bak, path)
+    print("STATUS=FAIL sing-box check; restored bak")
+    sys.exit(1)
 subprocess.check_call(["systemctl", "restart", "sing-box"])
+# brief settle
+time.sleep(1)
 subprocess.check_call(["systemctl", "is-active", "sing-box"])
-# egress smoke (best-effort)
 import socket
 try:
     socket.create_connection(("1.1.1.1", 53), timeout=3).close()

@@ -31,7 +31,7 @@ X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF 
 | de | `31.77.116.51` | `files.nastolkashop.store` | Exit Reality DE | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** (2026-11-27) | SSH from panel; `gha`→`kpax-ci` |
 | fi | `144.31.169.6` | `static.nastolkashop.store` | Exit Reality FI | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** | same |
 | pl | `2.26.225.213` | `pl.k-pax.space` | Exit Reality PL | Linux | **NEEDS VERIFY** | SoftProbe direct+RU+RU2 OK **CONFIRMED 2026-11-29** (DNS+shared UUID restored) | same |
-| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: false` **CONFIRMED** | SSH when enabled |
+| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: false` **CONFIRMED 2026-12-02** (was re-enabled then SoftProbe/DNS FAIL; disabled again) | SSH when enabled; health `include_bg` |
 | ru | `195.133.45.167` | `media.nastolkashop.store` | RU front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED** | Prefer jump from panel (hoster SSH filter) |
 | ru2 | `152.228.112.142` | dual-A `media` | RU2 front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED 2026-11-29** (Caddy TLS1.3 for Reality handshake) | same |
 | xplm | `45.133.209.80` | `x-plm.online` | Brand edge → panel | Linux | **NEEDS VERIFY** | active **CONFIRMED** (docs) | SSH `xplm` |

@@ -173,94 +173,86 @@ def main() -> int:
             sh(["systemctl", "is-active", "k-pax"])
             print("panel front_ports STATUS=OK")
 
-    # 3) clone on each front
-    front_remote = r"""
-import copy, json, shutil, subprocess, sys, time
-from pathlib import Path
-nid, tmpl = %r, %r
-front_port, relay_port, panel_ip = %d, %d, %r
-exit_pbk, exit_sid, exit_sni = %r, %r, %r
-dry = %s
-path = Path('/etc/sing-box/config.json')
-bak = Path('/etc/sing-box/config.json.kpax-pre-front-' + nid)
-cfg = json.loads(path.read_text())
-inbounds = cfg.setdefault('inbounds', [])
-outbounds = cfg.setdefault('outbounds', [])
-rules = cfg.setdefault('route', {}).setdefault('rules', [])
-
-def find_in(tag):
-    return next((i for i in inbounds if isinstance(i, dict) and i.get('tag')==tag), None)
-def find_out(tag):
-    return next((o for o in outbounds if isinstance(o, dict) and o.get('tag')==tag), None)
-
-src_in, src_out = find_in('front-'+tmpl), find_out('to-'+tmpl)
-if not src_in or not src_out:
-    print('STATUS=FAIL missing template'); sys.exit(1)
-dst_in, dst_out = 'front-'+nid, 'to-'+nid
-if find_in(dst_in) and find_out(dst_out):
-    print('already', dst_in, dst_out)
-elif dry:
-    print('DRY clone', dst_in, dst_out)
-else:
-    shutil.copy2(path, bak)
-    if not find_in(dst_in):
-        ni = copy.deepcopy(src_in)
-        ni['tag'] = dst_in
-        ni['listen_port'] = front_port
-        inbounds.append(ni)
-        print('added', dst_in, front_port)
-    if not find_out(dst_out):
-        no = copy.deepcopy(src_out)
-        no['tag'] = dst_out
-        no['server'] = panel_ip
-        no['server_port'] = relay_port
-        tls = no.setdefault('tls', {})
-        tls['enabled'] = True
-        tls['server_name'] = exit_sni
-        real = tls.setdefault('reality', {})
-        real['enabled'] = True
-        real['public_key'] = exit_pbk
-        real['short_id'] = exit_sid
-        outbounds.append(no)
-        print('added', dst_out, panel_ip, relay_port)
-    have = False
-    for r in rules:
-        if not isinstance(r, dict):
-            continue
-        inbound = r.get('inbound')
-        if inbound == dst_in or (isinstance(inbound, list) and dst_in in inbound):
-            r['outbound'] = dst_out
-            have = True
-            break
-    if not have:
-        rules.insert(0, {'inbound': dst_in, 'outbound': dst_out})
-        print('route', dst_in, '->', dst_out)
-    path.write_text(json.dumps(cfg, indent=2)+'\n')
-    try:
-        subprocess.check_call(['sing-box','check','-c',str(path)])
-    except subprocess.CalledProcessError:
-        shutil.copy2(bak, path)
-        print('STATUS=FAIL check restored'); sys.exit(1)
-    subprocess.check_call(['systemctl','restart','sing-box'])
-    time.sleep(1)
-    subprocess.check_call(['systemctl','is-active','sing-box'])
-    print('sing-box OK')
-if not dry:
-    try:
-        subprocess.check_call(['ufw','allow','%d/tcp' % front_port,'comment','kpax-front-'+nid])
-    except Exception:
-        print('WARN ufw skipped')
-print('STATUS=OK front')
-""" % (
-        nid,
-        TEMPLATE_EXIT,
-        FRONT_PORT,
-        RELAY_PORT,
-        panel_ip,
-        exit_pbk,
-        exit_sid,
-        exit_sni,
-        dry,
+    # 3) clone on each front (no %-format on remote body — embeds only via repr)
+    front_remote = "\n".join(
+        [
+            "import copy, json, shutil, subprocess, sys, time",
+            "from pathlib import Path",
+            "nid, tmpl = %s, %s" % (repr(nid), repr(TEMPLATE_EXIT)),
+            "front_port, relay_port, panel_ip = %d, %d, %s"
+            % (FRONT_PORT, RELAY_PORT, repr(panel_ip)),
+            "exit_pbk, exit_sid, exit_sni = %s, %s, %s"
+            % (repr(exit_pbk), repr(exit_sid), repr(exit_sni)),
+            "dry = %s" % repr(dry),
+            "path = Path('/etc/sing-box/config.json')",
+            "bak = Path('/etc/sing-box/config.json.kpax-pre-front-' + nid)",
+            "cfg = json.loads(path.read_text())",
+            "inbounds = cfg.setdefault('inbounds', [])",
+            "outbounds = cfg.setdefault('outbounds', [])",
+            "rules = cfg.setdefault('route', {}).setdefault('rules', [])",
+            "def find_in(tag):",
+            "    return next((i for i in inbounds if isinstance(i, dict) and i.get('tag')==tag), None)",
+            "def find_out(tag):",
+            "    return next((o for o in outbounds if isinstance(o, dict) and o.get('tag')==tag), None)",
+            "src_in, src_out = find_in('front-'+tmpl), find_out('to-'+tmpl)",
+            "if not src_in or not src_out:",
+            "    print('STATUS=FAIL missing template'); sys.exit(1)",
+            "dst_in, dst_out = 'front-'+nid, 'to-'+nid",
+            "if find_in(dst_in) and find_out(dst_out):",
+            "    print('already', dst_in, dst_out)",
+            "elif dry:",
+            "    print('DRY clone', dst_in, dst_out)",
+            "else:",
+            "    shutil.copy2(path, bak)",
+            "    if not find_in(dst_in):",
+            "        ni = copy.deepcopy(src_in)",
+            "        ni['tag'] = dst_in",
+            "        ni['listen_port'] = front_port",
+            "        inbounds.append(ni)",
+            "        print('added', dst_in, front_port)",
+            "    if not find_out(dst_out):",
+            "        no = copy.deepcopy(src_out)",
+            "        no['tag'] = dst_out",
+            "        no['server'] = panel_ip",
+            "        no['server_port'] = relay_port",
+            "        tls = no.setdefault('tls', {})",
+            "        tls['enabled'] = True",
+            "        tls['server_name'] = exit_sni",
+            "        real = tls.setdefault('reality', {})",
+            "        real['enabled'] = True",
+            "        real['public_key'] = exit_pbk",
+            "        real['short_id'] = exit_sid",
+            "        outbounds.append(no)",
+            "        print('added', dst_out, panel_ip, relay_port)",
+            "    have = False",
+            "    for r in rules:",
+            "        if not isinstance(r, dict):",
+            "            continue",
+            "        inbound = r.get('inbound')",
+            "        if inbound == dst_in or (isinstance(inbound, list) and dst_in in inbound):",
+            "            r['outbound'] = dst_out",
+            "            have = True",
+            "            break",
+            "    if not have:",
+            "        rules.insert(0, {'inbound': dst_in, 'outbound': dst_out})",
+            "        print('route', dst_in, '->', dst_out)",
+            "    path.write_text(json.dumps(cfg, indent=2)+'\\n')",
+            "    try:",
+            "        subprocess.check_call(['sing-box','check','-c',str(path)])",
+            "    except subprocess.CalledProcessError:",
+            "        shutil.copy2(bak, path)",
+            "        print('STATUS=FAIL check restored'); sys.exit(1)",
+            "    subprocess.check_call(['systemctl','restart','sing-box'])",
+            "    time.sleep(1)",
+            "    subprocess.check_call(['systemctl','is-active','sing-box'])",
+            "    print('sing-box OK')",
+            "if not dry:",
+            "    try:",
+            "        subprocess.check_call(['ufw','allow', str(front_port)+'/tcp', 'comment', 'kpax-front-'+nid])",
+            "    except Exception:",
+            "        print('WARN ufw skipped')",
+            "print('STATUS=OK front')",
+        ]
     )
 
     for fid in FRONTS:
@@ -313,49 +305,48 @@ print('STATUS=OK front')
         print("STATUS=FAIL bad outbound uuid")
         return 1
     print("ensuring service uuid on exit (redacted)")
-    ensure = r"""
-import json, shutil, subprocess, sys, time
-from pathlib import Path
-uuid, flow, name = %r, %r, %r
-path = Path('/etc/sing-box/config.json')
-bak = Path('/etc/sing-box/config.json.kpax-pre-front-uuid')
-cfg = json.loads(path.read_text())
-changed = False
-for i in cfg.get('inbounds') or []:
-    if i.get('type') != 'vless':
-        continue
-    real = ((i.get('tls') or {}).get('reality') or {})
-    if not real.get('enabled'):
-        continue
-    if int(i.get('listen_port') or 0) not in (443, 2053):
-        continue
-    users = i.setdefault('users', [])
-    if any(u.get('uuid') == uuid for u in users):
-        print('present', i.get('tag'), i.get('listen_port'))
-        continue
-    entry = {'uuid': uuid, 'flow': flow}
-    if name:
-        entry['name'] = name
-    users.append(entry)
-    changed = True
-    print('added', i.get('tag'), i.get('listen_port'))
-if not changed:
-    print('STATUS=OK exit uuid present'); sys.exit(0)
-shutil.copy2(path, bak)
-path.write_text(json.dumps(cfg, indent=2)+'\n')
-try:
-    subprocess.check_call(['sing-box','check','-c',str(path)])
-except subprocess.CalledProcessError:
-    shutil.copy2(bak, path)
-    print('STATUS=FAIL check restored'); sys.exit(1)
-subprocess.check_call(['systemctl','restart','sing-box'])
-time.sleep(1)
-subprocess.check_call(['systemctl','is-active','sing-box'])
-print('STATUS=OK exit uuid ensured')
-""" % (
-        uuid,
-        flow,
-        "front-" + nid,
+    ensure = "\n".join(
+        [
+            "import json, shutil, subprocess, sys, time",
+            "from pathlib import Path",
+            "uuid, flow, name = %s, %s, %s"
+            % (repr(uuid), repr(flow), repr("front-" + nid)),
+            "path = Path('/etc/sing-box/config.json')",
+            "bak = Path('/etc/sing-box/config.json.kpax-pre-front-uuid')",
+            "cfg = json.loads(path.read_text())",
+            "changed = False",
+            "for i in cfg.get('inbounds') or []:",
+            "    if i.get('type') != 'vless':",
+            "        continue",
+            "    real = ((i.get('tls') or {}).get('reality') or {})",
+            "    if not real.get('enabled'):",
+            "        continue",
+            "    if int(i.get('listen_port') or 0) not in (443, 2053):",
+            "        continue",
+            "    users = i.setdefault('users', [])",
+            "    if any(u.get('uuid') == uuid for u in users):",
+            "        print('present', i.get('tag'), i.get('listen_port'))",
+            "        continue",
+            "    entry = {'uuid': uuid, 'flow': flow}",
+            "    if name:",
+            "        entry['name'] = name",
+            "    users.append(entry)",
+            "    changed = True",
+            "    print('added', i.get('tag'), i.get('listen_port'))",
+            "if not changed:",
+            "    print('STATUS=OK exit uuid present'); sys.exit(0)",
+            "shutil.copy2(path, bak)",
+            "path.write_text(json.dumps(cfg, indent=2)+'\\n')",
+            "try:",
+            "    subprocess.check_call(['sing-box','check','-c',str(path)])",
+            "except subprocess.CalledProcessError:",
+            "    shutil.copy2(bak, path)",
+            "    print('STATUS=FAIL check restored'); sys.exit(1)",
+            "subprocess.check_call(['systemctl','restart','sing-box'])",
+            "time.sleep(1)",
+            "subprocess.check_call(['systemctl','is-active','sing-box'])",
+            "print('STATUS=OK exit uuid ensured')",
+        ]
     )
     try:
         out = ssh_py(key, kh, exit_host, ensure)

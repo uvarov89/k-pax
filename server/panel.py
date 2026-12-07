@@ -11270,6 +11270,7 @@ def apply_signup_code(chat_id: int, raw_code: str, user_msg_id: int | None) -> N
         parts.insert(0, promo_note)
     if mailed:
         parts.append("Дубликат ссылки также отправлен на почту.")
+    parts.append("Дальше: «📖 Инструкция» — какое приложение поставить и куда вставить ссылку.")
     telegram_reply(chat_id, "\n\n".join(parts), MAIN_KEYBOARD)
     print("tg email verified", activated["public_id"], flush=True)
 
@@ -11576,7 +11577,7 @@ MAIN_KEYBOARD = {
         [{"text": "👤 Профиль"}, {"text": "🔗 Ссылка"}],
         [{"text": "🎁 Оплатить другу"}, {"text": "🏷 Промокод"}],
         [{"text": "🟢 Статус сети"}, {"text": "ⓘ Info"}],
-        [{"text": "📣 Новости и +7 дней"}],
+        [{"text": "📖 Инструкция"}, {"text": "📣 Новости и +7 дней"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -11591,6 +11592,7 @@ BTN_PROMO = "🏷 Промокод"
 BTN_NET = "🟢 Статус сети"
 BTN_INFO = "ⓘ Info"
 BTN_NEWS = "📣 Новости и +7 дней"
+BTN_GUIDE = "📖 Инструкция"
 CHANNEL_ANNOUNCE = "Новости, статус серверов и промокод на +7 дней — в нашем канале t.me/kpaxvpn"
 CHANNEL_LINE = "Новости, статус серверов и промокод на +7 дней — в канале K-Pax: https://t.me/kpaxvpn"
 
@@ -11647,6 +11649,34 @@ BOT_INFO = """K-Pax — интернет без рекламы.
 Менеджер: https://t.me/k_pax_space
 Бот: @KPax_Space_bot""" % APPS_HINT
 
+
+BOT_GUIDE = """📖 Как подключиться: от регистрации до первого запуска
+
+1. Регистрация
+Нажмите «📧 Регистрация» и отправьте свою почту. Придёт письмо с кодом (проверьте «Спам») — отправьте код сюда в течение 30 минут.
+Уже зарегистрированы — нажмите «🔗 Ссылка».
+
+2. Ссылка подписки
+После кода бот пришлёт ссылку вида https://sub.k-pax.space/s/…
+Скопируйте её целиком. Копия придёт и на почту.
+
+3. Приложение
+— Happ: Windows, macOS, Android, iPhone — https://www.happ.su/main
+— v2rayN: Windows — https://github.com/2dust/v2rayN/releases/latest
+— v2rayNG: Android — https://github.com/2dust/v2rayNG/releases/latest
+— INCY: iPhone — https://apps.apple.com/app/incy/id6756943388
+
+4. Добавьте ссылку
+Happ, INCY, v2rayNG: «+» → вставить из буфера обмена.
+v2rayN: меню подписок → добавить подписку → вставьте ссылку в поле URL → обновить подписку.
+
+5. Подключитесь
+В Happ и INCY выберите «Автоматический выбор», в v2rayN и v2rayNG — страну. Нажмите кнопку включения. Если система спросит разрешение на подключение — разрешите.
+
+Если не работает
+Обновите подписку в приложении и попробуйте другую страну. Состояние серверов — «🟢 Статус сети». Поддержка: support@k-pax.space
+
+Первые 14 дней бесплатно. Продление — «✨ Оплатить», ссылка остаётся той же. Одна ссылка на 2 устройства."""
 
 TERMS_TEXT = """Пользовательское соглашение: https://k-pax.space/terms
 Конфиденциальность: https://k-pax.space/privacy
@@ -11798,6 +11828,7 @@ def handle_telegram_update(update: dict) -> None:
             chat_id,
             "Кнопки внизу всегда под рукой.\n"
             "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
+            "«📖 Инструкция» — по шагам: от регистрации до подключения.\n"
             "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n\n"
             + CHANNEL_LINE,
             MAIN_KEYBOARD,
@@ -11811,6 +11842,9 @@ def handle_telegram_update(update: dict) -> None:
             "В закрепе — промокод на +7 дней. Ввести его можно кнопкой «🏷 Промокод».",
             {"inline_keyboard": [[{"text": "Открыть канал", "url": BRANDS["kpax"]["channel"]}]]},
         )
+        return
+    if button == BTN_GUIDE or command in {"/guide", "/instruction"}:
+        telegram_reply(chat_id, BOT_GUIDE, MAIN_KEYBOARD)
         return
     if button == BTN_LINK:
         bot_send_link(chat_id, sender)
@@ -11863,6 +11897,7 @@ def telegram_restore_loop() -> None:
                 "commands": [
                     {"command": "start", "description": "Вернуть ссылку"},
                     {"command": "register", "description": "Регистрация по почте и коду"},
+                    {"command": "guide", "description": "Инструкция: от регистрации до подключения"},
                     {"command": "status", "description": "Срок и оплаты"},
                     {"command": "pay", "description": "Оплатить подписку"},
                     {"command": "promo", "description": "Промокод"},

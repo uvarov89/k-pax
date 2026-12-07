@@ -3083,7 +3083,11 @@ LOYALTY_BONUS_DAYS = 7
 PLATEGA_PROCESS = "https://app.platega.io/transaction/process"
 PLATEGA_TRANSACTION = "https://app.platega.io/transaction/"
 APPS_HINT = (
-    "Windows и Android — приложение K-Pax: почта и код из письма. "
+    "Happ (Windows, macOS, Android, iPhone), v2rayN или v2rayNG: «+» и ссылка подписки. "
+    "На iPhone подойдёт и INCY."
+)
+XPLM_APPS_HINT = (
+    "Windows и Android — приложение X-Plm: почта и код из письма. "
     "iPhone пока — INCY или Happ; своё приложение для iPhone скоро."
 )
 
@@ -3258,7 +3262,7 @@ def online_devices_line(user: sqlite3.Row) -> str:
 FAQ_ITEMS = """
 <details>
 <summary>Куда вставлять ссылку?</summary>
-<p>В INCY или Happ нажмите «+» и вставьте ссылку или отсканируйте QR. На Windows откройте K-Pax и вставьте туда же. Можно нажать «Открыть в Happ / INCY» — если приложение установлено, ссылка добавится сама.</p>
+<p>В Happ, INCY, v2rayN или v2rayNG нажмите «+» и вставьте ссылку или отсканируйте QR. Можно нажать «Открыть в Happ / INCY» — если приложение установлено, ссылка добавится сама.</p>
 </details>
 <details>
 <summary>Почему ссылка не показывается повторно?</summary>
@@ -5230,13 +5234,18 @@ XPLM_TEXT = (
     ("Этой почты или ника ещё нет", "Этой почты ещё нет"),
     ("Оплата на сайте /pay или в боте.", "Оплата на сайте /pay."),
     ("\nИли в боте: Оплатить", ""),
+    (APPS_HINT, XPLM_APPS_HINT),
     (
-        "Windows и Android — приложение K-Pax: почта и код из письма.",
-        "Windows и Android — приложение X-Plm: почта и код из письма.",
+        "<p>В Happ, INCY, v2rayN или v2rayNG нажмите «+» и вставьте ссылку или отсканируйте QR. Можно нажать",
+        "<p>В INCY или Happ нажмите «+» и вставьте ссылку или отсканируйте QR. "
+        "На Windows откройте X-Plm и вставьте туда же. Можно нажать",
     ),
     (
-        "iPhone пока — INCY или Happ; своё приложение для iPhone скоро.",
-        "iPhone пока — INCY или Happ; своё приложение для iPhone скоро.",
+        "<li>Установите Happ (Windows, macOS, Android, iPhone), v2rayN, v2rayNG или INCY.</li>\n"
+        "<li>Нажмите «+» и вставьте ссылку с этой страницы или из письма. Или отсканируйте QR.</li>",
+        "<li>На Windows и Android откройте приложение X-Plm: почта → код из письма.</li>\n"
+        "<li>На iPhone пока — INCY или Happ: «+» и ссылка с этой страницы или из письма.</li>\n"
+        "<li>В X-Plm ссылку копировать не нужно — доступ уже в приложении.</li>",
     ),
     (
         "Windows и Android — официальное приложение K-Pax.",
@@ -5245,7 +5254,6 @@ XPLM_TEXT = (
     ("Компьютер — K-Pax, Happ или v2rayN.", "Компьютер — X-Plm, Happ или v2rayN."),
     ("<b>Компьютер</b>K-Pax, Happ и v2rayN.", "<b>Компьютер</b>X-Plm, Happ и v2rayN."),
     ("На компьютер — K-Pax.", "На компьютер — X-Plm."),
-    ("На Windows откройте K-Pax и вставьте туда же.", "На Windows откройте X-Plm и вставьте туда же."),
     ('/logo.png" type="image/png"', '/logo.svg?v=%s" type="image/svg+xml"' % XPLM_ASSETS),
     ("/logo.png", "/logo.svg?v=%s" % XPLM_ASSETS),
     ("Редакция от 9 октября 2026 года", "Редакция от 21 октября 2026 года"),
@@ -5848,9 +5856,8 @@ def welcome(
 </div>
 <h2>Как подключить</h2>
 <ol>
-<li>На Windows и Android откройте приложение K-Pax: почта → код из письма.</li>
-<li>На iPhone пока — INCY или Happ: «+» и ссылка с этой страницы или из письма.</li>
-<li>В K-Pax ссылку копировать не нужно — доступ уже в приложении.</li>
+<li>Установите Happ (Windows, macOS, Android, iPhone), v2rayN, v2rayNG или INCY.</li>
+<li>Нажмите «+» и вставьте ссылку с этой страницы или из письма. Или отсканируйте QR.</li>
 <li>Сверху будет «Автоматический выбор»: приложение само берёт быстрый сервер.</li>
 </ol>
 <p class="muted">Ссылка одновременно работает на 2 устройствах: телефон и компьютер. Номер {pid} сам по себе не подключает. Если ссылка потеряется, откройте бота @KPax_Space_bot с этого Telegram или напишите с этой почты на access@k-pax.space.</p>

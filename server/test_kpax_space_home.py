@@ -80,8 +80,10 @@ class SpaceHomeTests(unittest.TestCase):
         self.assertIn('name="captcha_token" value="signed"', document)
         self.assertIn('name="ref" value="friend"', document)
         self.assertIn('name="p" value="partner"', document)
-        self.assertIn('href="/download/windows"', document)
-        self.assertIn('href="/download/android"', document)
+        self.assertNotIn('/download/windows', document)
+        self.assertNotIn('/download/android', document)
+        self.assertNotIn('ПРИЛОЖЕНИЕ K-PAX', document)
+        self.assertIn('href="https://www.happ.su/main"', document)
         self.assertNotIn('[[', document)
 
     def test_errors_escape_and_reopen_signup(self):

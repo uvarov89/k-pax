@@ -3090,6 +3090,24 @@ XPLM_APPS_HINT = (
     "Windows и Android — приложение X-Plm: почта и код из письма. "
     "iPhone пока — INCY или Happ; своё приложение для iPhone скоро."
 )
+MANAGER_HELP = (
+    "Если не получается самому получить ссылку или активировать её — "
+    "не бросайте на полпути: напишите менеджеру @k_pax_space, "
+    "он поможет с активацией."
+)
+MANAGER_HELP_HTML = (
+    "Если не получается самому получить ссылку или активировать её — "
+    'не бросайте на полпути: напишите <a href="https://t.me/k_pax_space">менеджеру @k_pax_space</a>, '
+    "он поможет с активацией."
+)
+XPLM_MANAGER_HELP = (
+    "Если не получается самому получить ссылку или активировать её — "
+    "не бросайте на полпути: напишите на support@x-plm.online."
+)
+XPLM_MANAGER_HELP_HTML = (
+    "Если не получается самому получить ссылку или активировать её — "
+    'не бросайте на полпути: напишите на <a href="mailto:support@x-plm.online">support@x-plm.online</a>.'
+)
 
 
 def sub_url(token: str) -> str:
@@ -3267,6 +3285,10 @@ FAQ_ITEMS = """
 <details>
 <summary>Почему ссылка не показывается повторно?</summary>
 <p>Ссылка выдаётся один раз при регистрации. Вернуть её можно письмом с той же почты на access@k-pax.space или через бота @KPax_Space_bot с того же Telegram.</p>
+</details>
+<details>
+<summary>Не получается получить или активировать ссылку?</summary>
+<p>Не бросайте на полпути: напишите <a href="https://t.me/k_pax_space">менеджеру @k_pax_space</a> — он поможет с активацией.</p>
 </details>
 <details>
 <summary>Как оплатить?</summary>
@@ -5215,6 +5237,22 @@ XPLM_TEXT = (
     ("откройте бота @KPax_Space_bot с этого Telegram или напишите", "напишите"),
     ('<a href="https://t.me/KPax_Space_bot">@KPax_Space_bot</a>', ""),
     ('<a href="https://t.me/k_pax_space">Менеджер @k_pax_space</a>', ""),
+    (MANAGER_HELP, XPLM_MANAGER_HELP),
+    (MANAGER_HELP_HTML, XPLM_MANAGER_HELP_HTML),
+    (
+        "Не получается активировать — менеджер @k_pax_space.",
+        "Не получается активировать — support@x-plm.online.",
+    ),
+    (
+        "Если не получается самому получить или активировать ссылку — не бросайте на полпути: "
+        'напишите <a href="https://t.me/k_pax_space">менеджеру @k_pax_space</a>, он поможет с активацией.',
+        "Если не получается самому получить или активировать ссылку — не бросайте на полпути: "
+        'напишите на <a href="mailto:support@x-plm.online">support@x-plm.online</a>.',
+    ),
+    (
+        'Не бросайте на полпути: напишите <a href="https://t.me/k_pax_space">менеджеру @k_pax_space</a> — он поможет с активацией.',
+        'Не бросайте на полпути: напишите на <a href="mailto:support@x-plm.online">support@x-plm.online</a>.',
+    ),
     (
         "Ссылку покажем после подтверждения: код на почту или вход в бота. Если Telegram без VPN не открывается — берите почту.",
         "Ссылку покажем после подтверждения: пришлём код на эту почту.",
@@ -5657,7 +5695,7 @@ def faq_page() -> tuple[int, str, bytes]:
         + """
 </div>
 <h2>Поддержка</h2>
-<p class="muted">Жалобы, предложения и возврат — на support@k-pax.space. Ссылку возвращает робот: письмо с той же почты на access@k-pax.space или бот с того же Telegram.</p>
+<p class="muted">Жалобы, предложения и возврат — на support@k-pax.space. Ссылку возвращает робот: письмо с той же почты на access@k-pax.space или бот с того же Telegram. Если не получается самому получить или активировать ссылку — не бросайте на полпути: напишите <a href="https://t.me/k_pax_space">менеджеру @k_pax_space</a>, он поможет с активацией.</p>
 <div class="docbtns">
 <a href="mailto:support@k-pax.space">support@k-pax.space</a>
 <a href="mailto:access@k-pax.space?subject=%D0%92%D0%BE%D1%81%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%B4%D0%BE%D1%81%D1%82%D1%83%D0%BF%D0%B0%20K-Pax">access@k-pax.space</a>
@@ -5861,6 +5899,7 @@ def welcome(
 <li>Сверху будет «Автоматический выбор»: приложение само берёт быстрый сервер.</li>
 </ol>
 <p class="muted">Ссылка одновременно работает на 2 устройствах: телефон и компьютер. Номер {pid} сам по себе не подключает. Если ссылка потеряется, откройте бота @KPax_Space_bot с этого Telegram или напишите с этой почты на access@k-pax.space.</p>
+<p class="muted">{manager_help}</p>
 """.format(
         pid=html.escape(user["public_id"]),
         url=html.escape(url),
@@ -5870,6 +5909,7 @@ def welcome(
         invited=invited_note,
         mailed=mailed_note,
         open_apps=deep_link_buttons(url),
+        manager_help=MANAGER_HELP_HTML,
     )
     return page("K-Pax — доступ", body, landing=True, faq_fab=True)
 
@@ -11633,7 +11673,8 @@ BOT_DESCRIPTION = (
     "2. Бот пришлёт ссылку подписки.\n"
     "3. Установите Happ (Windows, macOS, Android, iPhone), v2rayN, v2rayNG или INCY.\n"
     "4. В приложении «+» → вставьте ссылку → включите.\n\n"
-    "Подробно — «📖 Инструкция»."
+    "Подробно — «📖 Инструкция».\n"
+    "Не получается активировать — менеджер @k_pax_space."
 )
 
 BOT_INFO = """K-Pax — интернет без рекламы.
@@ -11652,7 +11693,9 @@ BOT_INFO = """K-Pax — интернет без рекламы.
 Новости: https://t.me/kpaxvpn
 Поддержка: support@k-pax.space
 Менеджер: https://t.me/k_pax_space
-Бот: @KPax_Space_bot""" % APPS_HINT
+Бот: @KPax_Space_bot
+
+%s""" % (APPS_HINT, MANAGER_HELP)
 
 
 BOT_GUIDE = """📖 Как подключиться: от регистрации до первого запуска
@@ -11681,7 +11724,10 @@ v2rayN: меню подписок → добавить подписку → вс
 Если не работает
 Обновите подписку в приложении и попробуйте другую страну. Состояние серверов — «🟢 Статус сети». Поддержка: support@k-pax.space
 
-Первые 14 дней бесплатно. Продление — «✨ Оплатить», ссылка остаётся той же. Одна ссылка на 2 устройства."""
+%s
+https://t.me/k_pax_space
+
+Первые 14 дней бесплатно. Продление — «✨ Оплатить», ссылка остаётся той же. Одна ссылка на 2 устройства.""" % MANAGER_HELP
 
 TERMS_TEXT = """Пользовательское соглашение: https://k-pax.space/terms
 Конфиденциальность: https://k-pax.space/privacy
@@ -11834,7 +11880,8 @@ def handle_telegram_update(update: dict) -> None:
             "Кнопки внизу всегда под рукой.\n"
             "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
             "«📖 Инструкция» — по шагам: от регистрации до подключения.\n"
-            "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n\n"
+            "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n"
+            "Не получается активировать — напишите менеджеру @k_pax_space.\n\n"
             + CHANNEL_LINE,
             MAIN_KEYBOARD,
         )

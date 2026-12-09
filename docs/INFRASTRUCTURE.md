@@ -75,7 +75,7 @@ Site marketing frontend: **separate** from this repo (**CONFIRMED** `AGENTS.md`)
 | Component | Notes |
 |-----------|-------|
 | Platega | Panel integration; secrets in `config.json` |
-| Telegram bots | `@KPax_Space_bot`; watch alerts from exits |
+| Telegram bots | `@KPax_Space_bot` (`telegram_restore_token`); X-Plm bot (`telegram_xplm_token`, pay → `https://x-plm.online/pay`); watch alerts from exits |
 | Admin panel | HTTP on panel behind Caddy; not public-admin without auth |
 | DB | SQLite only on panel (**CONFIRMED**) |
 

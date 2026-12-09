@@ -215,12 +215,14 @@ BRANDS: dict[str, dict] = {
         "sub_host": "sub.x-plm.online",
         "prefix": "XP",
         "price": 299,
+        # Website signup stays email-only (telegram=False). Bot uses email+code like K-Pax.
         "telegram": False,
         "payments": True,
         "admin_totp": False,
         "cookie": "xplm_admin",
         # Each Happ Provider ID is bound to its subscription domain in the Happ cabinet.
         "happ_provider": HAPP_PROVIDER_ID,
+        "channel": "https://t.me/xplm_vpn",
     },
 }
 BRAND_STATE = threading.local()
@@ -3513,15 +3515,15 @@ def remember_telegram_chat(contact: str, chat_id: int) -> None:
     with LOCK:
         conn = db()
         conn.execute(
-            "UPDATE users SET telegram_chat_id=? WHERE lower(contact)=lower(?) AND brand='kpax'",
-            (chat_id, contact),
+            "UPDATE users SET telegram_chat_id=? WHERE lower(contact)=lower(?) AND brand=?",
+            (chat_id, contact, brand_id()),
         )
         conn.commit()
         conn.close()
 
 
 def bind_telegram_chat_id(user_id: int, chat_id: int) -> None:
-    """Link any K-Pax account (email or TG nick) to this private chat."""
+    """Link any brand account (email or TG nick) to this private chat."""
     if not isinstance(chat_id, int) or user_id <= 0:
         return
     with LOCK:
@@ -3575,7 +3577,7 @@ def paid_message(user: sqlite3.Row, bonus_days: int = 0) -> str:
 def remind_message(user: sqlite3.Row) -> str:
     bid = str(user["brand"] or "kpax") if "brand" in user.keys() else "kpax"
     meta = REMIND_BRAND.get(bid, REMIND_BRAND["kpax"])
-    bot = "\nИли в боте: Оплатить" if bid == "kpax" else ""
+    bot = "\nИли в боте: Оплатить" if bid in ("kpax", "xplm") else ""
     return (
         "Подписка %s заканчивается %s.\n"
         "Осталось %d дн. Продлить на 30 дней за %d ₽ — без автопродления:\n"
@@ -3601,12 +3603,12 @@ def notify_user(user: sqlite3.Row, text: str, markup: dict | None = None) -> Non
                     send_restore_mail(mail, contact, text)
                 except Exception as exc:  # noqa: BLE001
                     print("notify mail failed", user["public_id"], type(exc).__name__, flush=True)
-    chat_id = user["telegram_chat_id"] if "telegram_chat_id" in user.keys() else None
-    if chat_id and bid == "kpax":
-        try:
-            telegram_reply(int(chat_id), text, markup)
-        except Exception as exc:  # noqa: BLE001
-            print("notify telegram failed", user["public_id"], type(exc).__name__, flush=True)
+        chat_id = user["telegram_chat_id"] if "telegram_chat_id" in user.keys() else None
+        if chat_id and telegram_bot_token():
+            try:
+                telegram_reply(int(chat_id), text, markup)
+            except Exception as exc:  # noqa: BLE001
+                print("notify telegram failed", user["public_id"], type(exc).__name__, flush=True)
 
 
 def notify_paid(user_id: int, transaction_id: str, bonus_days: int = 0) -> None:
@@ -11134,6 +11136,13 @@ def note_restore(contact: str, channel: str) -> None:
     conn.close()
 
 
+def telegram_bot_token() -> str:
+    """User-facing restore/signup bot token for the active brand."""
+    if is_xplm():
+        return str(CFG.get("telegram_xplm_token") or "")
+    return str(CFG.get("telegram_restore_token") or "")
+
+
 def telegram_api(token: str, method: str, payload: dict | None = None) -> dict:
     if not token:
         return {}
@@ -11155,11 +11164,7 @@ def telegram_reply(chat_id: int, text: str, markup: dict | None = None) -> int |
     payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if markup is not None:
         payload["reply_markup"] = markup
-    body = telegram_api(
-        str(CFG.get("telegram_restore_token") or ""),
-        "sendMessage",
-        payload,
-    )
+    body = telegram_api(telegram_bot_token(), "sendMessage", payload)
     result = body.get("result") if isinstance(body, dict) else None
     if isinstance(result, dict) and isinstance(result.get("message_id"), int):
         return int(result["message_id"])
@@ -11171,7 +11176,7 @@ def telegram_delete(chat_id: int, message_id: int | None) -> None:
         return
     try:
         telegram_api(
-            str(CFG.get("telegram_restore_token") or ""),
+            telegram_bot_token(),
             "deleteMessage",
             {"chat_id": chat_id, "message_id": message_id},
         )
@@ -11179,8 +11184,12 @@ def telegram_delete(chat_id: int, message_id: int | None) -> None:
         pass
 
 
+def tg_wait_key(chat_id: int) -> str:
+    return "%s:%d" % (brand_id(), chat_id)
+
+
 def clear_tg_wait(chat_id: int) -> dict | None:
-    return TG_WAIT.pop(chat_id, None)
+    return TG_WAIT.pop(tg_wait_key(chat_id), None)
 
 
 def tg_wait_expired(wait: dict) -> bool:
@@ -11196,7 +11205,7 @@ def ask_signup_email(chat_id: int, trigger_id: int | None = None) -> None:
         "Пришлём код письмом — введите его здесь в течение 30 минут.",
         MAIN_KEYBOARD,
     )
-    TG_WAIT[chat_id] = {
+    TG_WAIT[tg_wait_key(chat_id)] = {
         "kind": "signup_email",
         "prompt_id": prompt_id,
         "trigger_id": trigger_id,
@@ -11214,7 +11223,7 @@ def ask_signup_code(
     clear_tg_wait(chat_id)
     text = notice.strip() or "Код отправлен на почту. Проверьте «Спам» и введите код сюда."
     prompt_id = telegram_reply(chat_id, text, MAIN_KEYBOARD)
-    TG_WAIT[chat_id] = {
+    TG_WAIT[tg_wait_key(chat_id)] = {
         "kind": "signup_code",
         "token": token,
         "prompt_id": prompt_id,
@@ -11277,10 +11286,11 @@ def apply_signup_email(
     except ValueError as exc:
         text = str(exc)
         if text == TAKEN:
+            access = "support@x-plm.online" if is_xplm() else "access@k-pax.space"
             telegram_reply(
                 chat_id,
-                "Эта почта уже используется. Вернуть ссылку: access@k-pax.space "
-                "или кнопка «🔗 Ссылка», если Telegram указан в аккаунте.",
+                "Эта почта уже используется. Вернуть ссылку: %s "
+                "или кнопка «🔗 Ссылка» после входа в бота." % access,
                 MAIN_KEYBOARD,
             )
             return
@@ -11290,7 +11300,8 @@ def apply_signup_email(
         print("tg signup failed", type(exc).__name__, flush=True)
         telegram_reply(
             chat_id,
-            "Не получилось создать аккаунт. Попробуйте через минуту или на сайте k-pax.space.",
+            "Не получилось создать аккаунт. Попробуйте через минуту или на сайте %s."
+            % brand()["host"],
             MAIN_KEYBOARD,
         )
         return
@@ -11303,7 +11314,7 @@ def apply_signup_email(
 
 
 def apply_signup_code(chat_id: int, raw_code: str, user_msg_id: int | None) -> None:
-    wait = TG_WAIT.get(chat_id) or {}
+    wait = TG_WAIT.get(tg_wait_key(chat_id)) or {}
     token = str(wait.get("token") or "")
     code = (raw_code or "").strip()
     user = user_by_verify_token(token)
@@ -11346,7 +11357,7 @@ def apply_signup_code(chat_id: int, raw_code: str, user_msg_id: int | None) -> N
         telegram_reply(chat_id, "Неверный код. Проверьте письмо и введите ещё раз.", MAIN_KEYBOARD)
         # Keep wait; refresh prompt timestamp so TTL doesn't burn on typos.
         wait["at"] = now_ts()
-        TG_WAIT[chat_id] = wait
+        TG_WAIT[tg_wait_key(chat_id)] = wait
         return
     clear_tg_wait(chat_id)
     telegram_delete(chat_id, wait.get("prompt_id"))
@@ -11378,7 +11389,7 @@ def apply_signup_code(chat_id: int, raw_code: str, user_msg_id: int | None) -> N
 def ask_promo_code(chat_id: int, trigger_id: int | None = None) -> None:
     clear_tg_wait(chat_id)
     prompt_id = telegram_reply(chat_id, "Введите промокод", MAIN_KEYBOARD)
-    TG_WAIT[chat_id] = {
+    TG_WAIT[tg_wait_key(chat_id)] = {
         "kind": "promo",
         "prompt_id": prompt_id,
         "trigger_id": trigger_id,
@@ -11388,12 +11399,17 @@ def ask_promo_code(chat_id: int, trigger_id: int | None = None) -> None:
 
 def ask_gift_contact(chat_id: int, trigger_id: int | None = None) -> None:
     clear_tg_wait(chat_id)
+    price = int(brand().get("price") or 110)
     prompt_id = telegram_reply(
         chat_id,
-        "Введите почту или Telegram друга — оплатим его счёт на 30 дней за 110 ₽, без автопродления.",
+        "Введите почту друга — оплатим его счёт на 30 дней за %d ₽, без автопродления."
+        % price
+        if is_xplm()
+        else "Введите почту или Telegram друга — оплатим его счёт на 30 дней за %d ₽, без автопродления."
+        % price,
         MAIN_KEYBOARD,
     )
-    TG_WAIT[chat_id] = {
+    TG_WAIT[tg_wait_key(chat_id)] = {
         "kind": "gift",
         "prompt_id": prompt_id,
         "trigger_id": trigger_id,
@@ -11451,16 +11467,26 @@ def apply_gift_reply(chat_id: int, raw_contact: str, user_msg_id: int | None) ->
 
 
 def bot_send_pay(chat_id: int, username: str) -> None:
-    telegram_reply(chat_id, BOT_OFFER, MAIN_KEYBOARD)
+    telegram_reply(chat_id, bot_offer_text(), MAIN_KEYBOARD)
+    if is_xplm():
+        # X-Plm pay always opens the site checkout (user request).
+        telegram_reply(
+            chat_id,
+            "Оплата на сайте — %d ₽ / 30 дней, без автопродления. Ссылка подписки не меняется."
+            % int(brand().get("price") or 299),
+            bot_pay_markup(),
+        )
+        return
     outcome, detail = telegram_pay_for(chat_id, username, "tg:%d" % chat_id)
     if outcome == "ok":
         telegram_reply(
             chat_id,
-            "Счёт на 110 ₽ готов. Оплата через СБП продлевает ту же ссылку на 30 дней, без автопродления. Ссылка живёт около 15 минут.",
+            "Счёт на %d ₽ готов. Оплата через СБП продлевает ту же ссылку на 30 дней, без автопродления. Ссылка живёт около 15 минут."
+            % int(brand().get("price") or 110),
             pay_link_markup(detail),
         )
     else:
-        telegram_reply(chat_id, detail, PAY_MARKUP)
+        telegram_reply(chat_id, detail, bot_pay_markup())
 
 
 def bot_send_profile(chat_id: int, sender: dict) -> None:
@@ -11468,8 +11494,7 @@ def bot_send_profile(chat_id: int, sender: dict) -> None:
     if user is None:
         telegram_reply(
             chat_id,
-            "Профиль виден после регистрации. Нажмите «📧 Регистрация» (почта + код) "
-            "или откройте бота с Telegram, указанным в K-Pax.",
+            "Профиль виден после регистрации. Нажмите «📧 Регистрация» (почта + код).",
             MAIN_KEYBOARD,
         )
         return
@@ -11504,7 +11529,7 @@ def bot_verify_start(chat_id: int, sender: dict, payload: str) -> None:
     if user is None:
         telegram_reply(
             chat_id,
-            "Ссылка подтверждения устарела. Зарегистрируйтесь снова на https://k-pax.space",
+            "Ссылка подтверждения устарела. Зарегистрируйтесь снова на %s" % bot_site(),
             MAIN_KEYBOARD,
         )
         return
@@ -11645,10 +11670,11 @@ def bot_send_link(chat_id: int, sender: dict) -> None:
     if user is None and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
         user = user_for_restore("@" + username)
     if user is None:
+        access = "support@x-plm.online" if is_xplm() else "access@k-pax.space"
         telegram_reply(
             chat_id,
             "Аккаунт не найден. Нажмите «📧 Регистрация» (почта + код) "
-            "или напишите с почты на access@k-pax.space.",
+            "или напишите с почты на %s." % access,
             MAIN_KEYBOARD,
         )
         return
@@ -11697,9 +11723,107 @@ CHANNEL_ANNOUNCE = "Новости, статус серверов и промо�
 CHANNEL_LINE = "Новости, статус серверов и промокод на +7 дней — в канале K-Pax: https://t.me/kpaxvpn"
 
 
+def bot_site() -> str:
+    return "https://%s" % brand()["host"]
+
+
+def bot_pay_url() -> str:
+    return "%s/pay" % bot_site()
+
+
+def bot_pay_markup() -> dict:
+    """X-Plm: site checkout only. K-Pax: in-bot Platega + site fallback."""
+    if is_xplm():
+        return {
+            "inline_keyboard": [
+                [{"text": "Оплатить на сайте", "url": bot_pay_url()}],
+            ]
+        }
+    return PAY_MARKUP
+
+
+def bot_channel_url() -> str:
+    return str(brand().get("channel") or BRANDS["kpax"]["channel"])
+
+
+def bot_channel_line() -> str:
+    if is_xplm():
+        return "Новости и статус — в канале X-Plm: %s" % bot_channel_url()
+    return CHANNEL_LINE
+
+
+def bot_apps_hint() -> str:
+    return XPLM_APPS_HINT if is_xplm() else APPS_HINT
+
+
+def bot_manager_help() -> str:
+    return XPLM_MANAGER_HELP if is_xplm() else MANAGER_HELP
+
+
+def bot_offer_text() -> str:
+    if is_xplm():
+        return (
+            "X-Plm — подключение для работы в интернете без рекламы.\n\n"
+            "Оплата: 299 ₽ за 30 дней, без автопродления, карта не привязывается.\n"
+            "Что входит:\n"
+            "— 2 устройства, одна ссылка;\n"
+            "— оплата продлевает ту же ссылку на 30 дней;\n"
+            "— рекламные сети и трекеры отключаются;\n"
+            "— торренты на подключении не работают;\n"
+            "— каждая 6-я оплата — бонус +7 дней.\n\n"
+            "Приложение: %s\n\n"
+            "До первой оплаты — 14 дней бесплатно, без привязки карты.\n"
+            "Оплата только на сайте: https://x-plm.online/pay\n\n"
+            "Соглашение: https://x-plm.online/terms\n"
+            "Конфиденциальность: https://x-plm.online/privacy\n"
+            "Возврат: https://x-plm.online/terms#refund\n"
+            "Поддержка: support@x-plm.online"
+        ) % bot_apps_hint()
+    return BOT_OFFER
+
+
+def bot_description_text() -> str:
+    if is_xplm():
+        return (
+            "X-Plm — подключение для работы в интернете без рекламы. "
+            "14 дней бесплатно, без привязки карты. Без автопродления.\n\n"
+            "Как подключиться:\n"
+            "1. «📧 Регистрация» — почта и код из письма.\n"
+            "2. Бот пришлёт ссылку подписки.\n"
+            "3. Установите приложение X-Plm (Windows/Android) или Happ / INCY.\n"
+            "4. Вставьте ссылку → включите.\n\n"
+            "Подробно — «📖 Инструкция».\n"
+            "Оплата — https://x-plm.online/pay\n"
+            "Поддержка: support@x-plm.online"
+        )
+    return BOT_DESCRIPTION
+
+
+def bot_info_text() -> str:
+    if is_xplm():
+        return (
+            "X-Plm — интернет без рекламы.\n\n"
+            "299 ₽ / 30 дней · без автопродления · карта не привязывается\n"
+            "2 устройства · торренты не работают\n"
+            "Каждая 6-я оплата: +7 дней\n\n"
+            "Регистрация: «📧 Регистрация» — почта и код из письма.\n"
+            "Приложение: %s\n\n"
+            "Оплата: https://x-plm.online/pay\n"
+            "Соглашение: https://x-plm.online/terms\n"
+            "Конфиденциальность: https://x-plm.online/privacy\n"
+            "Возврат: https://x-plm.online/terms#refund\n"
+            "Статус сети: https://x-plm.online/status\n"
+            "Новости: %s\n"
+            "Поддержка: support@x-plm.online\n\n"
+            "%s"
+        ) % (bot_apps_hint(), bot_channel_url(), bot_manager_help())
+    return BOT_INFO
+
+
 def pay_link_markup(url: str) -> dict:
+    price = int(brand().get("price") or 110)
     return {
-        "inline_keyboard": [[{"text": "Оплатить 110 ₽", "url": url}]],
+        "inline_keyboard": [[{"text": "Оплатить %d ₽" % price, "url": url}]],
     }
 
 
@@ -11794,6 +11918,50 @@ TERMS_TEXT = """Пользовательское соглашение: https://k
 Возврат: https://k-pax.space/terms#refund"""
 
 
+def bot_guide_text() -> str:
+    if not is_xplm():
+        return BOT_GUIDE
+    return """📖 Как подключиться: от регистрации до первого запуска
+
+1. Регистрация
+Нажмите «📧 Регистрация» и отправьте свою почту. Придёт письмо с кодом (проверьте «Спам») — отправьте код сюда в течение 30 минут.
+Уже зарегистрированы — нажмите «🔗 Ссылка».
+
+2. Ссылка подписки
+После кода бот пришлёт ссылку вида https://sub.x-plm.online/s/…
+Скопируйте её целиком. Копия придёт и на почту.
+
+3. Приложение
+— X-Plm: Windows и Android — https://x-plm.online
+— Happ: Windows, macOS, Android, iPhone — https://www.happ.su/main
+— INCY: iPhone — https://apps.apple.com/app/incy/id6756943388
+
+4. Добавьте ссылку
+В приложении «+» → вставить из буфера обмена (или импорт подписки).
+
+5. Подключитесь
+Включите туннель. Если система спросит разрешение — разрешите.
+
+Если не работает
+Обновите подписку и попробуйте другую страну. Статус — «🟢 Статус сети».
+Оплата: https://x-plm.online/pay
+Поддержка: support@x-plm.online
+
+%s
+
+Первые 14 дней бесплатно. Продление — «✨ Оплатить» (сайт), ссылка остаётся той же.""" % bot_manager_help()
+
+
+def bot_terms_text() -> str:
+    if is_xplm():
+        return (
+            "Пользовательское соглашение: https://x-plm.online/terms\n"
+            "Конфиденциальность: https://x-plm.online/privacy\n"
+            "Возврат: https://x-plm.online/terms#refund"
+        )
+    return TERMS_TEXT
+
+
 def command_name(text: str) -> str:
     parts = text.strip().split(maxsplit=1)
     if not parts or not parts[0].startswith("/"):
@@ -11806,11 +11974,7 @@ def telegram_answer(callback_id: str, text: str = "", alert: bool = False) -> No
     if text:
         payload["text"] = text[:180]
         payload["show_alert"] = alert
-    telegram_api(
-        str(CFG.get("telegram_restore_token") or ""),
-        "answerCallbackQuery",
-        payload,
-    )
+    telegram_api(telegram_bot_token(), "answerCallbackQuery", payload)
 
 
 def telegram_pay_for(chat_id: int, username: str, rate_key: str) -> tuple[str, str]:
@@ -11862,6 +12026,16 @@ def handle_telegram_update(update: dict) -> None:
             return
         if data == "pay" and isinstance(chat_id, int) and not sender.get("is_bot"):
             clear_tg_wait(chat_id)
+            if is_xplm():
+                if callback_id:
+                    telegram_answer(callback_id)
+                telegram_reply(
+                    chat_id,
+                    "Оплата на сайте — %d ₽ / 30 дней, без автопродления."
+                    % int(brand().get("price") or 299),
+                    bot_pay_markup(),
+                )
+                return
             username = str(sender.get("username") or "")
             outcome, detail = telegram_pay_for(chat_id, username, "tg:%d" % chat_id)
             if outcome == "ok":
@@ -11869,13 +12043,14 @@ def handle_telegram_update(update: dict) -> None:
                     telegram_answer(callback_id)
                 telegram_reply(
                     chat_id,
-                    "Счёт на 110 ₽ готов. Оплата через СБП продлевает ту же ссылку на 30 дней, без автопродления. Ссылка живёт около 15 минут.",
+                    "Счёт на %d ₽ готов. Оплата через СБП продлевает ту же ссылку на 30 дней, без автопродления. Ссылка живёт около 15 минут."
+                    % int(brand().get("price") or 110),
                     pay_link_markup(detail),
                 )
             else:
                 if callback_id:
                     telegram_answer(callback_id)
-                telegram_reply(chat_id, detail, PAY_MARKUP)
+                telegram_reply(chat_id, detail, bot_pay_markup())
             return
         if callback_id:
             telegram_answer(callback_id)
@@ -11899,7 +12074,7 @@ def handle_telegram_update(update: dict) -> None:
     button = stripped if stripped in {
         BTN_SIGNUP, BTN_PAY, BTN_PROFILE, BTN_LINK, BTN_GIFT, BTN_PROMO, BTN_NET, BTN_INFO, BTN_NEWS,
     } else ""
-    waiting = TG_WAIT.get(chat_id)
+    waiting = TG_WAIT.get(tg_wait_key(chat_id))
     if waiting and tg_wait_expired(waiting):
         clear_tg_wait(chat_id)
         waiting = None
@@ -11935,28 +12110,46 @@ def handle_telegram_update(update: dict) -> None:
         if payload.startswith("a_"):
             bot_app_login_start(chat_id, sender, payload)
             return
-        telegram_reply(
-            chat_id,
-            "Кнопки внизу всегда под рукой.\n"
-            "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
-            "«📖 Инструкция» — по шагам: от регистрации до подключения.\n"
-            "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n"
-            "Не получается активировать — напишите менеджеру @k_pax_space.\n\n"
-            + CHANNEL_LINE,
-            MAIN_KEYBOARD,
-        )
+        if is_xplm():
+            hello = (
+                "Кнопки внизу всегда под рукой.\n"
+                "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
+                "«📖 Инструкция» — по шагам: от регистрации до подключения.\n"
+                "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — сайт https://x-plm.online/pay.\n"
+                "Поддержка: support@x-plm.online.\n\n"
+                + bot_channel_line()
+            )
+        else:
+            hello = (
+                "Кнопки внизу всегда под рукой.\n"
+                "«📧 Регистрация» — почта и код из письма (как на сайте).\n"
+                "«📖 Инструкция» — по шагам: от регистрации до подключения.\n"
+                "«🔗 Ссылка» вернёт доступ, «✨ Оплатить» — счёт без автопродления.\n"
+                "Не получается активировать — напишите менеджеру @k_pax_space.\n\n"
+                + CHANNEL_LINE
+            )
+        telegram_reply(chat_id, hello, MAIN_KEYBOARD)
         bot_send_link(chat_id, sender)
         return
     if button == BTN_NEWS or command == "/news":
+        if is_xplm():
+            news = (
+                "Канал X-Plm: новости и статус серверов.\n"
+                "Промокод — кнопкой «🏷 Промокод»."
+            )
+        else:
+            news = (
+                "Канал K-Pax: новости, итоги дня и статус серверов.\n"
+                "В закрепе — промокод на +7 дней. Ввести его можно кнопкой «🏷 Промокод»."
+            )
         telegram_reply(
             chat_id,
-            "Канал K-Pax: новости, итоги дня и статус серверов.\n"
-            "В закрепе — промокод на +7 дней. Ввести его можно кнопкой «🏷 Промокод».",
-            {"inline_keyboard": [[{"text": "Открыть канал", "url": BRANDS["kpax"]["channel"]}]]},
+            news,
+            {"inline_keyboard": [[{"text": "Открыть канал", "url": bot_channel_url()}]]},
         )
         return
     if button == BTN_GUIDE or command in {"/guide", "/instruction"}:
-        telegram_reply(chat_id, BOT_GUIDE, MAIN_KEYBOARD)
+        telegram_reply(chat_id, bot_guide_text(), MAIN_KEYBOARD)
         return
     if button == BTN_LINK:
         bot_send_link(chat_id, sender)
@@ -11969,9 +12162,9 @@ def handle_telegram_update(update: dict) -> None:
         return
     if button == BTN_INFO or command in {"/terms", "/help"}:
         if command == "/terms":
-            telegram_reply(chat_id, TERMS_TEXT, MAIN_KEYBOARD)
+            telegram_reply(chat_id, bot_terms_text(), MAIN_KEYBOARD)
         else:
-            telegram_reply(chat_id, BOT_INFO, MAIN_KEYBOARD)
+            telegram_reply(chat_id, bot_info_text(), MAIN_KEYBOARD)
         return
     if command == "/promo" or button == BTN_PROMO:
         parts = text.strip().split(maxsplit=1)
@@ -11980,7 +12173,7 @@ def handle_telegram_update(update: dict) -> None:
             if user is None:
                 telegram_reply(
                     chat_id,
-                    "Промокод можно ввести с Telegram, который указан в K-Pax.",
+                    "Промокод можно ввести после регистрации в этом боте.",
                     MAIN_KEYBOARD,
                 )
                 return
@@ -11994,35 +12187,43 @@ def handle_telegram_update(update: dict) -> None:
     bot_send_link(chat_id, sender)
 
 
-def telegram_restore_loop() -> None:
-    token = str(CFG.get("telegram_restore_token") or "")
+def telegram_brand_loop(bid: str) -> None:
+    """Long-poll one brand bot. Token: kpax=telegram_restore_token, xplm=telegram_xplm_token."""
+    with brand_context(bid):
+        token = telegram_bot_token()
+        name = brand()["name"]
     if not token:
-        print("telegram restore off", flush=True)
+        print("telegram", bid, "off", flush=True)
         return
-    for method, payload in (
-        ("setMyName", {"name": "K-Pax"}),
-        ("setMyDescription", {"description": BOT_DESCRIPTION}),
-        ("setMyShortDescription", {"short_description": "K-Pax — подключение для работы в интернете без рекламы. Безопасное соединение. 14 дней бесплатно, без привязки карты."}),
-        (
-            "setMyCommands",
-            {
-                "commands": [
-                    {"command": "start", "description": "Вернуть ссылку"},
-                    {"command": "register", "description": "Регистрация по почте и коду"},
-                    {"command": "guide", "description": "Инструкция: от регистрации до подключения"},
-                    {"command": "status", "description": "Срок и оплаты"},
-                    {"command": "pay", "description": "Оплатить подписку"},
-                    {"command": "promo", "description": "Промокод"},
-                    {"command": "terms", "description": "Соглашение, конфиденциальность, возврат"},
-                ]
-            },
-        ),
-    ):
-        try:
-            telegram_api(token, method, payload)
-            print("telegram", method, "ok", flush=True)
-        except Exception:
-            print("telegram", method, "skip", flush=True)
+    with brand_context(bid):
+        short = (
+            "%s — подключение для работы в интернете без рекламы. "
+            "14 дней бесплатно, без привязки карты." % name
+        )
+        for method, payload in (
+            ("setMyName", {"name": name}),
+            ("setMyDescription", {"description": bot_description_text()}),
+            ("setMyShortDescription", {"short_description": short}),
+            (
+                "setMyCommands",
+                {
+                    "commands": [
+                        {"command": "start", "description": "Вернуть ссылку"},
+                        {"command": "register", "description": "Регистрация по почте и коду"},
+                        {"command": "guide", "description": "Инструкция: от регистрации до подключения"},
+                        {"command": "status", "description": "Срок и оплаты"},
+                        {"command": "pay", "description": "Оплатить подписку"},
+                        {"command": "promo", "description": "Промокод"},
+                        {"command": "terms", "description": "Соглашение, конфиденциальность, возврат"},
+                    ]
+                },
+            ),
+        ):
+            try:
+                telegram_api(token, method, payload)
+                print("telegram", bid, method, "ok", flush=True)
+            except Exception:
+                print("telegram", bid, method, "skip", flush=True)
     offset = 0
     try:
         primed = telegram_api(token, "getUpdates", {"timeout": 0, "offset": -1})
@@ -12030,8 +12231,8 @@ def telegram_restore_loop() -> None:
         if result:
             offset = int(result[-1]["update_id"]) + 1
     except Exception:
-        print("telegram prime", "skip", flush=True)
-    print("telegram restore on", flush=True)
+        print("telegram", bid, "prime", "skip", flush=True)
+    print("telegram", bid, "on", flush=True)
     while True:
         try:
             payload = telegram_api(
@@ -12042,12 +12243,21 @@ def telegram_restore_loop() -> None:
             for update in payload.get("result") or []:
                 offset = int(update["update_id"]) + 1
                 try:
-                    handle_telegram_update(update)
+                    with brand_context(bid):
+                        handle_telegram_update(update)
                 except Exception:
-                    print("telegram update", "error", flush=True)
+                    print("telegram", bid, "update", "error", flush=True)
         except Exception:
-            print("telegram poll", "error", flush=True)
+            print("telegram", bid, "poll", "error", flush=True)
             time.sleep(5)
+
+
+def telegram_restore_loop() -> None:
+    telegram_brand_loop("kpax")
+
+
+def telegram_xplm_loop() -> None:
+    telegram_brand_loop("xplm")
 
 
 def mail_sender_ok(message, sender: str) -> bool:
@@ -12531,6 +12741,7 @@ def main() -> None:
         threading.Thread(target=platega_loop, daemon=True).start()
         threading.Thread(target=alert_loop, daemon=True).start()
         threading.Thread(target=telegram_restore_loop, daemon=True).start()
+        threading.Thread(target=telegram_xplm_loop, daemon=True).start()
         threading.Thread(target=mail_restore_loop, daemon=True).start()
         threading.Thread(target=mail_restore_loop, args=("xplm",), daemon=True).start()
     # Autotest runs in stage too — ingest may still create incidents locally.

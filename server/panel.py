@@ -25,6 +25,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -168,6 +169,12 @@ ALERT_EVERY = 20
 FRONT_LIMIT_AFTER = 180
 NODE_WS_PORT = 10086
 PROBE_TIMEOUT = 5
+# Admin/alert front TCP: short + parallel so a dead RU does not stall
+# /admin/stats for ~N_ports * 5s on every refresh.
+FRONT_PROBE_TIMEOUT = 1.5
+FRONT_PROBE_CACHE_TTL = 20.0
+FRONT_PROBE_CACHE: dict[str, tuple[float, tuple[str, ...], tuple[str, ...]]] = {}
+FRONT_PROBE_LOCK = threading.Lock()
 PROBE_FAILS_ALERT = 3
 PROBE_FAILS: dict[str, int] = {}
 PROBE_DOWN: set[str] = set()
@@ -6261,26 +6268,67 @@ def mbps_text(value: float) -> str:
     return text.replace(".", ",")
 
 
-def probe_front_ports(node: dict) -> tuple[list[str], list[str]]:
-    """TCP check of whitelist front listen ports from the panel."""
+def probe_front_ports(node: dict, *, force: bool = False) -> tuple[list[str], list[str]]:
+    """TCP check of whitelist front listen ports from the panel.
+
+    Ports are probed in parallel with a short timeout. Results are cached briefly
+    so /admin/stats refresh is not blocked by a dead front (e.g. RU SSH/TCP down).
+    """
     host = str(node.get("host") or "").strip()
     ports = node.get("front_ports") or {}
     if not host or not isinstance(ports, dict):
         return [], ["нет front_ports"]
-    ok: list[str] = []
-    bad: list[str] = []
+    now = time.time()
+    if not force:
+        with FRONT_PROBE_LOCK:
+            hit = FRONT_PROBE_CACHE.get(host)
+            if hit and now - hit[0] <= FRONT_PROBE_CACHE_TTL:
+                return list(hit[1]), list(hit[2])
+    jobs: list[tuple[str, int, str]] = []
+    bad_invalid: list[str] = []
     for exit_id, raw in sorted(ports.items()):
         try:
             port = int(raw)
         except (TypeError, ValueError):
-            bad.append("%s:?" % str(exit_id).upper())
+            bad_invalid.append("%s:?" % str(exit_id).upper())
+            continue
+        if not (1 <= port <= 65535):
+            bad_invalid.append("%s:?" % str(exit_id).upper())
             continue
         label = "%s:%d" % (str(exit_id).upper(), port)
+        jobs.append((str(exit_id).upper(), port, label))
+
+    def _one(port: int, label: str) -> tuple[bool, str]:
         try:
-            with socket.create_connection((host, port), timeout=PROBE_TIMEOUT):
-                ok.append(label)
+            with socket.create_connection((host, port), timeout=FRONT_PROBE_TIMEOUT):
+                return True, label
         except OSError:
-            bad.append(label)
+            return False, label
+
+    ok: list[str] = []
+    bad: list[str] = list(bad_invalid)
+    if jobs:
+        workers = min(8, len(jobs))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(_one, port, label): (exit_id, label)
+                for exit_id, port, label in jobs
+            }
+            ranked: list[tuple[str, bool, str]] = []
+            for fut in as_completed(futures):
+                exit_id, _label = futures[fut]
+                try:
+                    success, label = fut.result()
+                except Exception:
+                    success, label = False, _label
+                ranked.append((exit_id, success, label))
+            for _exit_id, success, label in sorted(ranked, key=lambda row: row[0]):
+                if success:
+                    ok.append(label)
+                else:
+                    bad.append(label)
+    with FRONT_PROBE_LOCK:
+        FRONT_PROBE_CACHE[host] = (time.time(), tuple(ok), tuple(bad))
     return ok, bad
 
 
@@ -6299,6 +6347,18 @@ def health_cards() -> str:
         title = html.escape(country_name(node) if is_front_node(node) else node_title(node))
         sample = snapshot.get(node["host"])
         if is_front_node(node):
+            if not node_enabled(node):
+                cards.append(
+                    "<article class='health'><b>%s</b>"
+                    "<p class='muted'>whitelist → %s · %s</p>"
+                    "<p class='muted'>Выключен в config (пробы портов пропущены).</p></article>"
+                    % (
+                        title,
+                        html.escape(whitelist),
+                        html.escape(front_card_label(node)),
+                    )
+                )
+                continue
             ok, bad = probe_front_ports(node)
             label = html.escape(front_card_label(node))
             if ok and not bad:

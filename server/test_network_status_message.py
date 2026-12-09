@@ -90,6 +90,24 @@ class NetworkStatusMessageTests(unittest.TestCase):
         self.assertNotIn("Болгария", page)
         self.assertNotIn("10.0.0.", page)
 
+    def test_xplm_status_links_are_branded(self):
+        now = time.time()
+        self.panel.NODE_HEALTH["10.0.0.1"] = {
+            "load": 0.1,
+            "cores": 2,
+            "rx": 0.0,
+            "tx": 0.0,
+            "online": 1,
+            "seen": now,
+        }
+        with self.panel.brand_context("xplm"):
+            text = self.panel.network_status_message()
+        self.assertIn("https://x-plm.online/status", text)
+        self.assertIn("https://t.me/xplm_vpn", text)
+        self.assertNotIn("k-pax.space", text)
+        self.assertNotIn("kpaxvpn", text)
+        self.assertNotIn("support@k-pax.space", text)
+
     def test_all_up_header(self):
         now = time.time()
         for host in ("10.0.0.1", "10.0.0.2", "10.0.0.3"):

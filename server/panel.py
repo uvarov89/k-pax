@@ -4614,15 +4614,27 @@ def _exit_health_snapshot() -> tuple[int, int, list[tuple[str, bool, int]]]:
     return up, down, rows
 
 
+def brand_support_email() -> str:
+    return "support@x-plm.online" if is_xplm() else "support@k-pax.space"
+
+
 def public_status_phrases(up: int, down: int, has_rows: bool) -> tuple[str, str]:
     """Headline + short note for /status and Telegram. Live from NODE_HEALTH, not a stub."""
+    support = brand_support_email()
     if not has_rows:
         return "нет данных", "Пока нет свежих проверок узлов."
     if down == 0:
         return "работает в штатном режиме", "Все серверы доступны."
     if up == 0:
-        return "не доступно (оперативно чиним)", "Серверы не отвечают. Если доступ нужен срочно — support@k-pax.space."
-    return "частичный сбой (чиним)", "Часть серверов недоступна. Если не подключается — подождите или напишите на support@k-pax.space."
+        return (
+            "не доступно (оперативно чиним)",
+            "Серверы не отвечают. Если доступ нужен срочно — %s." % support,
+        )
+    return (
+        "частичный сбой (чиним)",
+        "Часть серверов недоступна. Если не подключается — подождите или напишите на %s."
+        % support,
+    )
 
 
 def network_status_message() -> str:
@@ -4637,8 +4649,10 @@ def network_status_message() -> str:
             lines.append("❌ %s — недоступен / нет свежих данных" % title)
     lines.append("")
     lines.append("Адреса серверов здесь не публикуем.")
-    lines.append("Страница: https://k-pax.space/status")
-    lines.append("Канал: https://t.me/kpaxvpn")
+    lines.append("Страница: https://%s/status" % brand()["host"])
+    channel = str(brand().get("channel") or "").strip()
+    if channel:
+        lines.append("Канал: %s" % channel)
     return "\n".join(lines)
 
 
@@ -4657,18 +4671,25 @@ def public_status_page() -> tuple[int, str, bytes]:
 """ % (
         html.escape(title),
         html.escape(text),
-        '<p>О плановых работах и сбоях пишем в канале <a href="%s" rel="noopener">t.me/kpaxvpn</a>.</p>\n' % brand()["channel"]
-        if brand().get("channel")
-        else "",
+        (
+            '<p>О плановых работах и сбоях пишем в канале '
+            '<a href="%s" rel="noopener">%s</a>.</p>\n'
+            % (
+                html.escape(str(brand()["channel"]), quote=True),
+                html.escape(str(brand()["channel"]).replace("https://", "").replace("http://", "")),
+            )
+            if brand().get("channel")
+            else ""
+        ),
     )
     return page(
-        "Статус — K-Pax",
+        "Статус — %s" % brand()["name"],
         body,
         landing=True,
         buy=False,
         index=True,
-        description=STATUS_DESC,
-        canonical=SITE + "/status",
+        description=STATUS_DESC if not is_xplm() else "Статус сервиса X-Plm: работают ли подключения сейчас.",
+        canonical=("https://%s" % brand()["host"]) + "/status",
         faq_fab=True,
     )
 
@@ -11537,7 +11558,7 @@ def bot_verify_start(chat_id: int, sender: dict, payload: str) -> None:
     if not contact.startswith("@"):
         telegram_reply(
             chat_id,
-            "Этот аккаунт подтверждается кодом на почту. Откройте сайт k-pax.space.",
+            "Этот аккаунт подтверждается кодом на почту. Откройте сайт %s." % brand()["host"],
             MAIN_KEYBOARD,
         )
         return

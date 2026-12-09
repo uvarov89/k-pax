@@ -74,7 +74,8 @@ class BotEmailSignupTests(unittest.TestCase):
                 }
             }
         )
-        self.assertEqual(self.panel.TG_WAIT[chat_id]["kind"], "signup_email")
+        key = self.panel.tg_wait_key(chat_id)
+        self.assertEqual(self.panel.TG_WAIT[key]["kind"], "signup_email")
         self.assertTrue(any("почт" in t.lower() for t in self.replies))
 
         self.panel.handle_telegram_update(
@@ -87,8 +88,8 @@ class BotEmailSignupTests(unittest.TestCase):
                 }
             }
         )
-        self.assertEqual(self.panel.TG_WAIT[chat_id]["kind"], "signup_code")
-        token = self.panel.TG_WAIT[chat_id]["token"]
+        self.assertEqual(self.panel.TG_WAIT[key]["kind"], "signup_code")
+        token = self.panel.TG_WAIT[key]["token"]
         self.assertTrue(token)
         self.assertTrue(self.panel.STAGE_MAIL, "verify mail should be captured in STAGE")
         user = self.panel.user_by_verify_token(token)
@@ -116,7 +117,7 @@ class BotEmailSignupTests(unittest.TestCase):
                 }
             }
         )
-        self.assertNotIn(chat_id, self.panel.TG_WAIT)
+        self.assertNotIn(key, self.panel.TG_WAIT)
         linked = self.panel.user_by_telegram_chat(chat_id)
         self.assertIsNotNone(linked)
         self.assertEqual(1, int(linked["verified"] or 0))
@@ -135,7 +136,7 @@ class BotEmailSignupTests(unittest.TestCase):
                 }
             }
         )
-        self.assertEqual(self.panel.TG_WAIT[chat_id]["kind"], "signup_email")
+        self.assertEqual(self.panel.TG_WAIT[self.panel.tg_wait_key(chat_id)]["kind"], "signup_email")
 
 
 if __name__ == "__main__":

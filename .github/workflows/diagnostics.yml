@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Comma list: panel,de,fi,pl,ru,ru2,bg,all'
+        description: 'Comma list: panel,de,fi,pl,ru,ru2,bg,all (ru/ru2 optional — currently offline)'
         required: true
-        default: 'panel,de,fi,pl,ru,ru2'
+        default: 'panel,de,fi,pl'
         type: string
 
 permissions:
@@ -64,7 +64,8 @@ jobs:
 
           list="$TARGETS"
           if [[ "$list" == "all" ]]; then
-            list="panel,de,fi,pl,ru,ru2,bg"
+            # Keep ru/ru2 out of default "all" while fronts are parked for replacement.
+            list="panel,de,fi,pl,bg"
           fi
 
           IFS=',' read -ra items <<< "$list"

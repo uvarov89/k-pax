@@ -92,7 +92,7 @@ jobs:
           TARGETS: ${{ inputs.targets }}
           KIND: ${{ inputs.kind }}
         run: bash tools/ci/config_ops_runner.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: config-ops-${{ github.run_id }}
@@ -145,7 +145,7 @@ jobs:
           TARGETS: ${{ inputs.targets }}
           KIND: ci-drill
         run: bash tools/ci/config_ops_runner.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: config-ops-${{ github.run_id }}

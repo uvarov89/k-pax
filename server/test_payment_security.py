@@ -39,6 +39,30 @@ class PaymentSecurityTests(unittest.TestCase):
         self.assertIsNone(pay.grant_invoice_outcome("PENDING", 1))
         self.assertEqual(pay.grant_invoice_outcome(None, 1), "missing")
 
+    def test_pay_redirect_allows_platega_form_hosts(self):
+        self.assertTrue(pay.pay_redirect_ok("https://pay.platega.io/x?qrsbp"))
+        self.assertTrue(pay.pay_redirect_ok("https://nlx73t.platega.io/?qrsbp"))
+        self.assertTrue(pay.pay_redirect_ok("https://app.payplatega.com/pay"))
+        self.assertTrue(pay.pay_redirect_ok("https://foo.payplatform.cc/a"))
+        self.assertFalse(pay.pay_redirect_ok("http://pay.platega.io/x"))
+        self.assertFalse(pay.pay_redirect_ok("https://evil.example/pay.platega.io"))
+        self.assertFalse(pay.pay_redirect_ok("https://platega.io.evil.com/x"))
+        self.assertFalse(pay.pay_redirect_ok("https://notplatega.io/x"))
+
+    def test_platega_buyer_email(self):
+        self.assertEqual(
+            pay.platega_buyer_email("User@Mail.ru", "abc"),
+            "user@mail.ru",
+        )
+        self.assertEqual(
+            pay.platega_buyer_email("@nick", "uuid-1", telegram_chat_id=5512345678),
+            "5512345678@telegram.org",
+        )
+        self.assertEqual(
+            pay.platega_buyer_email("@nick", "a1b2-c3", None),
+            "a1b2c3@mail.ru",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

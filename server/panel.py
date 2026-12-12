@@ -3410,14 +3410,19 @@ def platega_request(url: str, payload: dict | None = None, bid: str | None = Non
 
 
 def pay_redirect_ok(url: str) -> bool:
-    parsed = urlparse(url)
-    return parsed.scheme == "https" and (parsed.hostname or "").lower() == "pay.platega.io"
+    return payment_security.pay_redirect_ok(url)
 
 
 def create_platega_invoice(user: sqlite3.Row) -> str:
     bid = str(user["brand"] or "kpax")
     shop = BRANDS[bid]
     amount = pay_amount(bid)
+    chat_id = user["telegram_chat_id"] if "telegram_chat_id" in user.keys() else None
+    buyer_email = payment_security.platega_buyer_email(
+        str(user["contact"] or ""),
+        str(user["public_id"] or ""),
+        int(chat_id) if chat_id not in (None, "") else None,
+    )
     created = platega_request(
         PLATEGA_PROCESS,
         {
@@ -3427,13 +3432,24 @@ def create_platega_invoice(user: sqlite3.Row) -> str:
             "return": "https://%s/pay/done" % shop["host"],
             "failedUrl": "https://%s/pay/fail" % shop["host"],
             "payload": user["public_id"],
-            "metadata": {"userId": user["public_id"], "userName": user["public_id"]},
+            "metadata": {
+                "userId": user["public_id"],
+                "userName": user["public_id"],
+                "user_email": buyer_email,
+            },
         },
         bid,
     )
     transaction_id = str(created.get("transactionId") or "")
     redirect = str(created.get("redirect") or "")
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", transaction_id) or not pay_redirect_ok(redirect):
+        print(
+            "platega reject",
+            user["public_id"],
+            "tid_ok" if re.fullmatch(r"[0-9a-fA-F-]{36}", transaction_id) else "tid_bad",
+            "redirect_host=%s" % (urlparse(redirect).hostname or ""),
+            flush=True,
+        )
         raise RuntimeError("platega")
     stamp = now_ts()
     with LOCK:

@@ -2,6 +2,8 @@
 # Read-only host diagnostics. No secrets printed. Runs as root via kpax-ci.
 # Optional: kpax-ci diag [hours]  — journal window (default 2).
 set -euo pipefail
+# Quiet cosmetic: avoid "sudo: unable to resolve host …" on later tools.
+bash "$(dirname "$0")/hostname_hosts_fix.sh" >/dev/null 2>&1 || true
 HOURS="${1:-2}"
 [[ "$HOURS" =~ ^[0-9]+$ ]] || HOURS=2
 echo "=== host $(hostname -f 2>/dev/null || hostname) $(date -u +%Y-%m-%dT%H:%MZ) window=${HOURS}h ==="

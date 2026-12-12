@@ -107,8 +107,16 @@ case "$CMD" in
     # Panel → relay + RU/RU2 clone + exit UUID ensure (allowlisted exits).
     exec python3 "$SCRIPTS/remote_front_add_exit.py" "$@"
     ;;
+  pay-smoke)
+    # Panel-only: redacted Platega process smoke (no secrets printed).
+    exec python3 "$SCRIPTS/pay_smoke.py"
+    ;;
+  hostname-fix)
+    # Silence "unable to resolve host" by ensuring hostname → 127.0.0.1 in /etc/hosts.
+    exec bash "$SCRIPTS/hostname_hosts_fix.sh"
+    ;;
   *)
-    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install|remote-dns-fix|front-add-exit}"
+    echo "STATUS=FAIL usage: kpax-ci {diag|diagnose|dns-check|logs|health|e2e|route-ops|validate-singbox|sync-users|restart|backup|analytics|list-backups|deploy-install|rollback|ensure-e2e-env|config-get|config-diff|config-apply|config-patch|config-rollback|deadman-arm|deadman-cancel|deadman-status|wrappers-install|remote-dns-fix|front-add-exit|pay-smoke|hostname-fix}"
     exit 2
     ;;
 esac

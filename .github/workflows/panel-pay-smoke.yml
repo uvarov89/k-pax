@@ -1,4 +1,4 @@
-# Read-only: k-pax journal + Platega invoice smoke (no secrets in output).
+# Read-only: k-pax journal + Platega invoice smoke via allowlisted kpax-ci.
 name: Panel pay smoke
 
 on:
@@ -34,67 +34,9 @@ jobs:
           "${SSH[@]}" "gha@${PANEL}" "sudo $CI logs k-pax 250" | tee out/journal.txt || true
           echo "== pay/platega lines =="
           grep -Ei 'invoice|platega|pay' out/journal.txt | tail -n 100 || true
-          echo "== platega smoke =="
-          cat > /tmp/platega_smoke.py <<'PY'
-          import json, re, urllib.error, urllib.request
-          from pathlib import Path
-          from urllib.parse import urlparse
-          cfg = json.loads(Path("/etc/k-pax/config.json").read_text(encoding="utf-8"))
-          merchant = str(cfg.get("platega_merchant_id") or "")
-          secret = str(cfg.get("platega_secret") or "")
-          print("merchant_set", bool(merchant), "secret_set", bool(secret), "merchant_len", len(merchant))
-          payload = {
-              "paymentMethod": 2,
-              "paymentDetails": {"amount": 110, "currency": "RUB"},
-              "description": "K-Pax pay smoke",
-              "return": "https://k-pax.space/pay/done",
-              "failedUrl": "https://k-pax.space/pay/fail",
-              "payload": "smoke-test",
-              "metadata": {
-                  "userId": "smoke-test",
-                  "userName": "smoke-test",
-                  "user_email": "uvarov89@gmail.com",
-              },
-          }
-          req = urllib.request.Request(
-              "https://app.platega.io/transaction/process",
-              data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-              headers={
-                  "X-MerchantId": merchant,
-                  "X-Secret": secret,
-                  "Accept": "application/json",
-                  "Content-Type": "application/json",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(req, timeout=25) as resp:
-                  data = json.loads(resp.read().decode("utf-8", "replace"))
-                  print("http", resp.status)
-          except urllib.error.HTTPError as exc:
-              raw = exc.read().decode("utf-8", "replace")[:800]
-              raw = re.sub(r"[0-9a-fA-F-]{36}", "<uuid>", raw)
-              print("http", exc.code)
-              print("body", raw)
-              raise SystemExit(0)
-          except Exception as exc:
-              print("error", type(exc).__name__, str(exc)[:200])
-              raise SystemExit(0)
-          redirect = str(data.get("redirect") or "")
-          tid = str(data.get("transactionId") or "")
-          host = urlparse(redirect).hostname or ""
-          print("transactionId_ok", bool(re.fullmatch(r"[0-9a-fA-F-]{36}", tid)))
-          print("redirect_host", host)
-          print("redirect_scheme", urlparse(redirect).scheme)
-          print("status", data.get("status"))
-          print("paymentMethod", data.get("paymentMethod"))
-          print("redirect_path", urlparse(redirect).path)
-          PY
-          # Fix accidental indent from this YAML block
-          sed -i 's/^          //' /tmp/platega_smoke.py
-          scp -o BatchMode=yes -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            /tmp/platega_smoke.py "gha@${PANEL}:/tmp/platega_smoke.py"
-          "${SSH[@]}" "gha@${PANEL}" "sudo python3 /tmp/platega_smoke.py; sudo rm -f /tmp/platega_smoke.py" | tee out/smoke.txt
+          echo "== platega smoke (kpax-ci pay-smoke) =="
+          "${SSH[@]}" "gha@${PANEL}" "sudo $CI pay-smoke" | tee out/smoke.txt
+          grep -qE '^STATUS=OK' out/smoke.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

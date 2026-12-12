@@ -13,11 +13,18 @@ from urllib.parse import urlparse
 _PLATEGA_REDIRECT_EXACT = frozenset(
     {
         "pay.platega.io",
+        "payment.platega.com",
         "app.payplatega.com",
         "app.platega.io",
     }
 )
-_PLATEGA_REDIRECT_SUFFIXES = (".platega.io", ".payplatega.com", ".payplatform.cc")
+# Live Platega forms currently redirect to payment.platega.com (.com, not .io).
+_PLATEGA_REDIRECT_SUFFIXES = (
+    ".platega.io",
+    ".platega.com",
+    ".payplatega.com",
+    ".payplatform.cc",
+)
 
 
 def pay_redirect_host_ok(host: str | None) -> bool:

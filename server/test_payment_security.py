@@ -41,6 +41,7 @@ class PaymentSecurityTests(unittest.TestCase):
 
     def test_pay_redirect_allows_platega_form_hosts(self):
         self.assertTrue(pay.pay_redirect_ok("https://pay.platega.io/x?qrsbp"))
+        self.assertTrue(pay.pay_redirect_ok("https://payment.platega.com/?qrsbp"))
         self.assertTrue(pay.pay_redirect_ok("https://nlx73t.platega.io/?qrsbp"))
         self.assertTrue(pay.pay_redirect_ok("https://app.payplatega.com/pay"))
         self.assertTrue(pay.pay_redirect_ok("https://foo.payplatform.cc/a"))
@@ -48,6 +49,7 @@ class PaymentSecurityTests(unittest.TestCase):
         self.assertFalse(pay.pay_redirect_ok("https://evil.example/pay.platega.io"))
         self.assertFalse(pay.pay_redirect_ok("https://platega.io.evil.com/x"))
         self.assertFalse(pay.pay_redirect_ok("https://notplatega.io/x"))
+        self.assertFalse(pay.pay_redirect_ok("https://platega.com.evil.com/x"))
 
     def test_platega_buyer_email(self):
         self.assertEqual(

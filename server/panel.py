@@ -1498,7 +1498,8 @@ SS_METHOD = "chacha20-ietf-poly1305"
 
 def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -> list[str]:
     """full keeps gRPC and TUIC: the K-Pax app switches between them itself and never shows raw rows."""
-    vless = []
+    self_steal = []
+    bare = []
     grpc = []
     hy2 = []
     tuic = []
@@ -1506,11 +1507,12 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
     for node in exit_nodes():
         country = country_name(node)
         exit_id = str(node.get("id") or "").lower()
-        # Self-steal (:2053) before bare :443 — from RF/MSC direct EU :443 is
-        # often filtered while :2053 still SoftProbe-OK (FI field 2026-11-26).
+        # Self-steal (:2053) before bare :443 — RF often reaches :2053 when EU :443
+        # times out (check-host RU nodes 2026-12-14: files…:2053 OK on all 5; :443 mixed).
+        # Emit for third-party too (not only full/app): Hiddify/Happ otherwise only see :443.
         name = grpc_host(node)
-        if full and self_steal_host(node):
-            vless.append(
+        if self_steal_host(node):
+            self_steal.append(
                 "vless://{uuid}@{host}:{port}?encryption=none&flow=xtls-rprx-vision"
                 "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
                     uuid=user["uuid"],
@@ -1522,7 +1524,7 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
                     title=quote(country),
                 )
             )
-        vless.append(
+        bare.append(
             "vless://{uuid}@{host}:443?encryption=none&flow=xtls-rprx-vision"
             "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
                 uuid=user["uuid"],
@@ -1595,12 +1597,12 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
     if not front_links_in_sub():
         front_vless = []
     messages = ss_message_links(user)
-    # One-tap for RU third-party (Hiddify lowest-delay / v2rayNG first row):
-    # RU fronts first (panel TCP relay → EU when RuVDS↛VPSPay), then direct
-    # Reality, then CDN/message, then gRPC/Hy2.
-    # K-Pax/X-Plm app sticky stays :443 → fronts → other (not fronts-first);
-    # SoftProbe+Clash still gates Connected. Do not couple app order to this list.
-    return front_vless + vless + messages + grpc + hy2 + tuic
+    # With live RU fronts: fronts → :2053 → :443 → CDN → gRPC/Hy2 (Hiddify one-tap).
+    # Without fronts (parked/dead): :2053 → CDN (cdn.k-pax.space OK from all RF check-host
+    # nodes 2026-12-14) → bare :443 → gRPC/Hy2. App sticky is separate (SoftProbe+Clash).
+    if front_vless:
+        return front_vless + self_steal + bare + messages + grpc + hy2 + tuic
+    return self_steal + messages + bare + grpc + hy2 + tuic
 
 
 def ss_ws_path(node: dict) -> str:
@@ -1656,11 +1658,38 @@ def v2rayn_auto_line() -> str:
 
 def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
     """Profiles v2rayN imports itself. Plain vless:// lines would be inserted above the group."""
-    lines = []
+    self_lines = []
+    bare_lines = []
+    cdn_lines = []
+    hy2_lines = []
     for node in exit_nodes():
         node_id = str(node.get("id") or "n").lower()
         country = country_name(node)
-        lines.append(
+        if self_steal_host(node):
+            self_lines.append(
+                v2rayn_uri(
+                    "vless",
+                    {
+                        "IndexId": "s-" + node_id,
+                        "ConfigType": 5,
+                        "CoreType": 2,
+                        "ConfigVersion": 4,
+                        "Remarks": country,
+                        "Address": node["host"],
+                        "Port": SELF_STEAL_PORT,
+                        "Password": user["uuid"],
+                        "Network": "tcp",
+                        "StreamSecurity": "reality",
+                        "Sni": self_steal_host(node),
+                        "Fingerprint": TLS_FINGERPRINT,
+                        "PublicKey": node["pbk"],
+                        "ShortId": node["sid"],
+                        "SpiderX": "",
+                        "ProtoExtraObj": {"Flow": "xtls-rprx-vision", "VlessEncryption": "none"},
+                    },
+                )
+            )
+        bare_lines.append(
             v2rayn_uri(
                 "vless",
                 {
@@ -1683,30 +1712,9 @@ def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
                 },
             )
         )
-        if node.get("hy2_sni") and node.get("hy2_pin"):
-            # With CertSha v2rayN drops allowInsecure for Xray and keeps it only for sing-box.
-            lines.append(
-                v2rayn_uri(
-                    "hysteria2",
-                    {
-                        "IndexId": "h-" + node_id,
-                        "ConfigType": 7,
-                        "CoreType": 2,
-                        "ConfigVersion": 4,
-                        "Remarks": country + " Hy2",
-                        "Address": node["host"],
-                        "Port": 443,
-                        "Password": user["hy2_password"],
-                        "Sni": node["hy2_sni"],
-                        "Alpn": "h3",
-                        "AllowInsecure": "true",
-                        "CertSha": str(node["hy2_pin"]).lower(),
-                    },
-                )
-            )
         path = ss_ws_path(node)
         if path:
-            lines.append(
+            cdn_lines.append(
                 v2rayn_uri(
                     "vless",
                     {
@@ -1727,7 +1735,29 @@ def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
                     },
                 )
             )
-    return lines
+        if node.get("hy2_sni") and node.get("hy2_pin"):
+            # With CertSha v2rayN drops allowInsecure for Xray and keeps it only for sing-box.
+            hy2_lines.append(
+                v2rayn_uri(
+                    "hysteria2",
+                    {
+                        "IndexId": "h-" + node_id,
+                        "ConfigType": 7,
+                        "CoreType": 2,
+                        "ConfigVersion": 4,
+                        "Remarks": country + " Hy2",
+                        "Address": node["host"],
+                        "Port": 443,
+                        "Password": user["hy2_password"],
+                        "Sni": node["hy2_sni"],
+                        "Alpn": "h3",
+                        "AllowInsecure": "true",
+                        "CertSha": str(node["hy2_pin"]).lower(),
+                    },
+                )
+            )
+    # Same RF-friendly order as links_for when fronts are absent: :2053 → CDN → :443 → Hy2.
+    return self_lines + cdn_lines + bare_lines + hy2_lines
 
 
 def v2rayn_subscription_body(user: sqlite3.Row) -> str:
@@ -1792,9 +1822,10 @@ def v2rayn_configs(user: sqlite3.Row) -> list[dict]:
             # Unique per front host (ru / ru2): duplicate tags break Xray/INCY/Happ.
             front_id = re.sub(r"[^a-z0-9]+", "", str(front.get("id") or "front").lower()) or "front"
             proxies.append((tag + "-front-" + front_id, country, front_ep, "reality-front"))
-        proxies.append((tag + "-reality", country, node, "reality"))
+        # :2053 before bare :443 so Happ/INCY leastLoad tries self-steal first when fronts are absent.
         if self_steal_host(node):
             proxies.append((tag + "-self", country, node, "reality-self"))
+        proxies.append((tag + "-reality", country, node, "reality"))
         # Xray deprecates gRPC and WebSocket; nodes with "xhttp" get the same rows over XHTTP.
         xhttp = bool(node.get("xhttp"))
         if grpc_host(node):
@@ -2026,8 +2057,8 @@ def xray_profile(user: sqlite3.Row, remarks: str, proxies: list[tuple], automati
     outbounds.append({"tag": "direct", "protocol": "freedom", "settings": {}})
     outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {}})
     tags = [tag for tag, _title, _node, _kind in proxies]
-    # CDN/ss: last-resort fallback only. RU fronts join leastLoad so Auto from RF
-    # picks a working :2443–2445 before filtered bare EU :443.
+    # With RU fronts: fronts in leastLoad, CDN last-resort fallback.
+    # Without fronts: CDN joins leastLoad (RF TCP to cdn.k-pax.space OK on all check-host RU nodes).
     cdn_kinds = ("ss", "xhttp-cdn")
     front = [tag for tag, _title, _node, kind in proxies if kind == "reality-front"]
     direct = [
@@ -2037,10 +2068,14 @@ def xray_profile(user: sqlite3.Row, remarks: str, proxies: list[tuple], automati
     ]
     cdn = [tag for tag, _title, _node, kind in proxies if kind in cdn_kinds]
     if automatic and len(tags) > 1:
-        selector = (front + direct) or tags
-        fallback = (direct[0] if front and direct else None) or (
-            cdn[0] if cdn else tags[0]
-        )
+        if front:
+            selector = front + direct
+            fallback = (direct[0] if direct else None) or (cdn[0] if cdn else tags[0])
+        else:
+            selector = (direct + cdn) or tags
+            fallback = (cdn[0] if cdn else None) or (direct[0] if direct else tags[0])
+        if not fallback:
+            fallback = tags[0]
         # leastLoad + expected>1 spreads across near-best nodes instead of
         # always pinning the single lowest RTT (overloads FI / girl_round).
         routing = {

@@ -1431,10 +1431,13 @@ def node_enabled(node: dict) -> bool:
 
 
 def front_links_in_sub() -> bool:
-    """When false, RU front VLESS rows are omitted from subscriptions.
-    Use while front→EU relay is blackholed (front machine up, dial to exits times out).
+    """RU front VLESS rows in subscriptions — opt-in only.
+
+    Default false: service targets Happ/Hiddify/INCY/v2rayN on exit Reality + CDN
+    (pre-RU-front era). Set config `front_links_in_sub: true` only when RU/RU2
+    fronts are healthy again and `nodes.ru/ru2.enabled` is true.
     """
-    return CFG.get("front_links_in_sub", True) is not False
+    return CFG.get("front_links_in_sub", False) is True
 
 
 def exit_nodes() -> list[dict]:
@@ -1497,22 +1500,27 @@ SS_METHOD = "chacha20-ietf-poly1305"
 
 
 def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -> list[str]:
-    """full keeps gRPC and TUIC: the K-Pax app switches between them itself and never shows raw rows."""
-    self_steal = []
-    bare = []
+    """Third-party first (Happ/Hiddify/INCY/v2rayN): exit Reality + CDN, no RU fronts by default.
+
+    full keeps gRPC and TUIC for the K-Pax app only. Fragment titles must stay unique —
+    duplicate #Germany rows make Happ/INCY/Hiddify collapse or mis-pick nodes.
+    """
+    primary = []
+    bare_spare = []
     grpc = []
     hy2 = []
     tuic = []
     front_vless = []
+    advertise_fronts = front_links_in_sub()
     for node in exit_nodes():
         country = country_name(node)
         exit_id = str(node.get("id") or "").lower()
-        # Self-steal (:2053) before bare :443 — RF often reaches :2053 when EU :443
-        # times out (check-host RU nodes 2026-12-14: files…:2053 OK on all 5; :443 mixed).
-        # Emit for third-party too (not only full/app): Hiddify/Happ otherwise only see :443.
         name = grpc_host(node)
-        if self_steal_host(node):
-            self_steal.append(
+        has_self = bool(self_steal_host(node))
+        # One primary Reality per country (pre-RU shape). Prefer exit self-steal
+        # :2053 when configured — RF often reaches it while bare EU :443 times out.
+        if has_self:
+            primary.append(
                 "vless://{uuid}@{host}:{port}?encryption=none&flow=xtls-rprx-vision"
                 "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
                     uuid=user["uuid"],
@@ -1524,7 +1532,10 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
                     title=quote(country),
                 )
             )
-        bare.append(
+            bare_title = country + " :443"
+        else:
+            bare_title = country
+        bare_spare.append(
             "vless://{uuid}@{host}:443?encryption=none&flow=xtls-rprx-vision"
             "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
                 uuid=user["uuid"],
@@ -1532,26 +1543,29 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
                 sni=reality_sni(node),
                 pbk=node["pbk"],
                 sid=node["sid"],
-                title=quote(country),
+                title=quote(bare_title),
             )
         )
-        # Hidden RU front: same country title, non-443 port → app uses it only as spare/fallback.
-        for front in front_nodes():
-            port = front_port_for(front, exit_id)
-            if not port:
-                continue
-            front_vless.append(
-                "vless://{uuid}@{host}:{port}?encryption=none&flow=xtls-rprx-vision"
-                "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
-                    uuid=user["uuid"],
-                    host=str(front.get("self_domain") or front["host"]),
-                    port=port,
-                    sni=reality_sni(front),
-                    pbk=front["pbk"],
-                    sid=front["sid"],
-                    title=quote(country),
+        if advertise_fronts:
+            for front in front_nodes():
+                port = front_port_for(front, exit_id)
+                if not port:
+                    continue
+                front_id = re.sub(
+                    r"[^a-z0-9]+", "", str(front.get("id") or "front").lower()
+                ) or "front"
+                front_vless.append(
+                    "vless://{uuid}@{host}:{port}?encryption=none&flow=xtls-rprx-vision"
+                    "&security=reality&sni={sni}&fp=firefox&pbk={pbk}&sid={sid}&type=tcp#{title}".format(
+                        uuid=user["uuid"],
+                        host=str(front.get("self_domain") or front["host"]),
+                        port=port,
+                        sni=reality_sni(front),
+                        pbk=front["pbk"],
+                        sid=front["sid"],
+                        title=quote(country + " · " + front_id),
+                    )
                 )
-            )
         if name:
             grpc.append(
                 "vless://{uuid}@{host}:{port}?encryption=none&security=tls&sni={sni}&fp=firefox&alpn=h2"
@@ -1575,6 +1589,8 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
                     title=quote(country + " TUIC"),
                 )
             )
+        if not node.get("hy2_sni"):
+            continue
         pin = str(node.get("hy2_pin") or "").lower()
         if pinned_hy2 and not re.fullmatch(r"[0-9a-f]{64}", pin):
             continue
@@ -1593,16 +1609,12 @@ def links_for(user: sqlite3.Row, pinned_hy2: bool = False, full: bool = False) -
         )
     if not full:
         grpc, tuic = [], []
-    # Omit front rows when relay to EU is dead (config front_links_in_sub=false).
-    if not front_links_in_sub():
-        front_vless = []
     messages = ss_message_links(user)
-    # With live RU fronts: fronts → :2053 → :443 → CDN → gRPC/Hy2 (Hiddify one-tap).
-    # Without fronts (parked/dead): :2053 → CDN (cdn.k-pax.space OK from all RF check-host
-    # nodes 2026-12-14) → bare :443 → gRPC/Hy2. App sticky is separate (SoftProbe+Clash).
+    # Happ/Hiddify one-tap without RU fronts: primary Reality → CDN → bare :443 spare.
+    # Opt-in fronts (when healthy): fronts first, then the same exit stack.
     if front_vless:
-        return front_vless + self_steal + bare + messages + grpc + hy2 + tuic
-    return self_steal + messages + bare + grpc + hy2 + tuic
+        return front_vless + primary + messages + bare_spare + grpc + hy2 + tuic
+    return primary + messages + bare_spare + grpc + hy2 + tuic
 
 
 def ss_ws_path(node: dict) -> str:
@@ -1658,15 +1670,16 @@ def v2rayn_auto_line() -> str:
 
 def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
     """Profiles v2rayN imports itself. Plain vless:// lines would be inserted above the group."""
-    self_lines = []
+    primary_lines = []
     bare_lines = []
     cdn_lines = []
     hy2_lines = []
     for node in exit_nodes():
         node_id = str(node.get("id") or "n").lower()
         country = country_name(node)
-        if self_steal_host(node):
-            self_lines.append(
+        has_self = bool(self_steal_host(node))
+        if has_self:
+            primary_lines.append(
                 v2rayn_uri(
                     "vless",
                     {
@@ -1689,6 +1702,9 @@ def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
                     },
                 )
             )
+            bare_remarks = country + " :443"
+        else:
+            bare_remarks = country
         bare_lines.append(
             v2rayn_uri(
                 "vless",
@@ -1697,7 +1713,7 @@ def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
                     "ConfigType": 5,
                     "CoreType": 2,
                     "ConfigVersion": 4,
-                    "Remarks": country,
+                    "Remarks": bare_remarks,
                     "Address": node["host"],
                     "Port": 443,
                     "Password": user["uuid"],
@@ -1756,8 +1772,8 @@ def v2rayn_node_lines(user: sqlite3.Row) -> list[str]:
                     },
                 )
             )
-    # Same RF-friendly order as links_for when fronts are absent: :2053 → CDN → :443 → Hy2.
-    return self_lines + cdn_lines + bare_lines + hy2_lines
+    # Match links_for for third-party: primary Reality → CDN → bare :443 → Hy2.
+    return primary_lines + cdn_lines + bare_lines + hy2_lines
 
 
 def v2rayn_subscription_body(user: sqlite3.Row) -> str:
@@ -1806,36 +1822,51 @@ def happ_headers() -> dict[str, str]:
 
 
 def v2rayn_configs(user: sqlite3.Row) -> list[dict]:
+    """Happ/INCY JSON profiles: exit Reality + CDN (pre-RU). Fronts only if opted in."""
     proxies = []
+    advertise_fronts = front_links_in_sub()
     for node in exit_nodes():
         tag = "kpax-" + str(node.get("id") or "n").lower()
         country = country_name(node)
         exit_id = str(node.get("id") or "").lower()
-        # RU fronts first: v2rayN/Happ Auto + first-row clients from RF.
-        for front in front_nodes():
-            port = front_port_for(front, exit_id)
-            if not port:
-                continue
-            front_ep = dict(front)
-            front_ep["_front_port"] = port
-            front_ep["_exit_id"] = exit_id
-            # Unique per front host (ru / ru2): duplicate tags break Xray/INCY/Happ.
-            front_id = re.sub(r"[^a-z0-9]+", "", str(front.get("id") or "front").lower()) or "front"
-            proxies.append((tag + "-front-" + front_id, country, front_ep, "reality-front"))
-        # :2053 before bare :443 so Happ/INCY leastLoad tries self-steal first when fronts are absent.
+        if advertise_fronts:
+            for front in front_nodes():
+                port = front_port_for(front, exit_id)
+                if not port:
+                    continue
+                front_ep = dict(front)
+                front_ep["_front_port"] = port
+                front_ep["_exit_id"] = exit_id
+                # Unique per front host (ru / ru2): duplicate tags break Xray/INCY/Happ.
+                front_id = re.sub(
+                    r"[^a-z0-9]+", "", str(front.get("id") or "front").lower()
+                ) or "front"
+                proxies.append(
+                    (
+                        tag + "-front-" + front_id,
+                        country + " · " + front_id,
+                        front_ep,
+                        "reality-front",
+                    )
+                )
+        # Primary :2053 (if any), then CDN, then bare :443 — same order as links_for.
         if self_steal_host(node):
             proxies.append((tag + "-self", country, node, "reality-self"))
-        proxies.append((tag + "-reality", country, node, "reality"))
-        # Xray deprecates gRPC and WebSocket; nodes with "xhttp" get the same rows over XHTTP.
         xhttp = bool(node.get("xhttp"))
+        if ss_ws_path(node):
+            proxies.append(
+                (tag + "-ss", country + " сообщения", node, "xhttp-cdn" if xhttp else "ss")
+            )
+        bare_title = country + " :443" if self_steal_host(node) else country
+        proxies.append((tag + "-reality", bare_title, node, "reality"))
+        # Xray deprecates gRPC and WebSocket; nodes with "xhttp" get the same rows over XHTTP.
         if grpc_host(node):
-            proxies.append((tag + "-grpc", country + " запасной", node, "xhttp" if xhttp else "grpc"))
+            proxies.append(
+                (tag + "-grpc", country + " запасной", node, "xhttp" if xhttp else "grpc")
+            )
         if node.get("hy2_sni") and node.get("hy2_pin"):
             proxies.append((tag + "-hy2", country + " Hy2", node, "hy2"))
-        if ss_ws_path(node):
-            proxies.append((tag + "-ss", country + " сообщения", node, "xhttp-cdn" if xhttp else "ss"))
     # One row per country picks the best of its TCP transports; Hy2 (UDP) stays a separate manual row.
-    # reality-front is in leastLoad (RU one-tap); CDN/ss stays fallback only.
     auto_proxies = [item for item in proxies if item[3] != "hy2"]
     configs = [xray_profile(user, "Автоматический выбор", auto_proxies, automatic=True)]
     for node in exit_nodes():
@@ -2057,23 +2088,36 @@ def xray_profile(user: sqlite3.Row, remarks: str, proxies: list[tuple], automati
     outbounds.append({"tag": "direct", "protocol": "freedom", "settings": {}})
     outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {}})
     tags = [tag for tag, _title, _node, _kind in proxies]
-    # With RU fronts: fronts in leastLoad, CDN last-resort fallback.
-    # Without fronts: CDN joins leastLoad (RF TCP to cdn.k-pax.space OK on all check-host RU nodes).
+    # Happ/INCY Auto (leastLoad): no RU fronts by default.
+    # With opt-in fronts: fronts first. Without: :2053 → CDN → bare :443 / gRPC.
     cdn_kinds = ("ss", "xhttp-cdn")
     front = [tag for tag, _title, _node, kind in proxies if kind == "reality-front"]
-    direct = [
+    self_steal = [
+        tag for tag, _title, _node, kind in proxies if kind == "reality-self"
+    ]
+    other_direct = [
         tag
         for tag, _title, _node, kind in proxies
-        if kind not in cdn_kinds and kind != "reality-front"
+        if kind not in cdn_kinds
+        and kind != "reality-front"
+        and kind != "reality-self"
     ]
     cdn = [tag for tag, _title, _node, kind in proxies if kind in cdn_kinds]
     if automatic and len(tags) > 1:
         if front:
-            selector = front + direct
-            fallback = (direct[0] if direct else None) or (cdn[0] if cdn else tags[0])
+            selector = front + self_steal + other_direct
+            fallback = (
+                (self_steal[0] if self_steal else None)
+                or (other_direct[0] if other_direct else None)
+                or (cdn[0] if cdn else tags[0])
+            )
         else:
-            selector = (direct + cdn) or tags
-            fallback = (cdn[0] if cdn else None) or (direct[0] if direct else tags[0])
+            selector = (self_steal + cdn + other_direct) or tags
+            fallback = (
+                (cdn[0] if cdn else None)
+                or (self_steal[0] if self_steal else None)
+                or (other_direct[0] if other_direct else tags[0])
+            )
         if not fallback:
             fallback = tags[0]
         # leastLoad + expected>1 spreads across near-best nodes instead of

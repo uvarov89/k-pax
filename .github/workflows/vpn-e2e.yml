@@ -36,11 +36,13 @@ jobs:
           if ! "${SSH[@]}" "gha@${PANEL}" "sudo $CI e2e" | tee out/e2e.txt; then
             echo "FAIL e2e" | tee -a out/e2e.txt
           fi
-          for pair in "pl:2.26.225.213" "ru:195.133.45.167" "ru2:152.228.112.142" "de:31.77.116.51" "fi:144.31.169.6"; do
+          # RU/RU2 validate skipped while fronts are parked (nodes.ru/ru2.enabled=false).
+          for pair in "pl:2.26.225.213" "de:31.77.116.51" "fi:144.31.169.6"; do
             id="${pair%%:*}"; host="${pair##*:}"
             "${SSH[@]}" "gha@${host}" "sudo $CI validate-singbox" > "out/validate-${id}.txt" 2>&1 \
               || echo "FAIL validate $id" | tee -a "out/validate-${id}.txt"
           done
+          echo "SKIP validate ru/ru2 (fronts parked)" | tee out/validate-ru.txt out/validate-ru2.txt
           {
             echo "# e2e summary $(date -u +%Y-%m-%dT%H:%MZ)"
             grep -E 'e2e |FAIL|STATUS=|CLASS=|validate|PL_PATH=|NODE |TOOL_|HINT ' out/e2e.txt out/validate-*.txt 2>/dev/null || true

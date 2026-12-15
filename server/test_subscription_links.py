@@ -1,4 +1,4 @@
-"""Third-party subscription shape: no RU fronts by default, unique remarks."""
+"""Subscription: direct first; RU front = hidden Auto fallback, not a location."""
 from __future__ import annotations
 
 import json
@@ -56,11 +56,13 @@ class SubscriptionLinksTest(unittest.TestCase):
                     "id": "ru",
                     "name": "RU front",
                     "host": "203.0.113.50",
+                    "self_domain": "ru.example.test",
                     "front": True,
                     "front_ports": {"de": 2443, "fi": 2444},
                     "pbk": "pbk-ru",
                     "sid": "abcf",
-                    "enabled": False,
+                    "reality_sni": "ru.example.test",
+                    "enabled": True,
                 },
             ],
             "mail_restore": {"user": "test@example.invalid"},
@@ -95,32 +97,36 @@ class SubscriptionLinksTest(unittest.TestCase):
             "hy2_password": "hy2-pass",
         }
 
-    def test_front_links_opt_in_default_false(self) -> None:
-        self.assertFalse(self.panel.front_links_in_sub())
+    def test_front_links_default_on(self) -> None:
+        self.assertTrue(self.panel.front_links_in_sub())
 
-    def test_links_for_no_fronts_unique_titles(self) -> None:
+    def test_links_for_direct_before_hidden_front(self) -> None:
         links = self.panel.links_for(self._user(), full=False)
-        self.assertTrue(links)
-        self.assertFalse(any(":2443" in link or ":2444" in link for link in links))
-        titles = [_fragment(link) for link in links]
-        self.assertEqual(len(titles), len(set(titles)), titles)
-        self.assertIn("Германия", titles)
-        self.assertIn("Германия :443", titles)
+        self.assertTrue(any(":2443" in link for link in links))
         i_self = next(i for i, link in enumerate(links) if "203.0.113.10:2053" in link)
-        i_cdn = next(
-            i
-            for i, link in enumerate(links)
-            if "cdn.example.test" in link and "Германия" in _fragment(link)
-        )
-        i_bare = next(i for i, link in enumerate(links) if "203.0.113.10:443" in link and link.startswith("vless://"))
-        self.assertLess(i_self, i_cdn)
-        self.assertLess(i_cdn, i_bare)
+        i_front = next(i for i, link in enumerate(links) if ":2443" in link)
+        self.assertLess(i_self, i_front)
+        front_titles = {_fragment(link) for link in links if ":2443" in link or ":2444" in link}
+        # Hidden: same country names, never a Russia location label.
+        self.assertTrue(front_titles)
+        self.assertTrue(all("ru" not in t.lower() and "рос" not in t.lower() for t in front_titles))
+        self.assertIn("Германия", front_titles)
 
-    def test_happ_json_has_no_front_outbounds(self) -> None:
+    def test_happ_auto_uses_front_as_fallback_only(self) -> None:
         configs = self.panel.v2rayn_configs(self._user())
-        blob = json.dumps(configs)
-        self.assertNotIn("reality-front", blob)
-        self.assertNotIn(":2443", blob)
+        auto = configs[0]
+        self.assertEqual(auto["remarks"], "Автоматический выбор")
+        balancers = auto["routing"]["balancers"]
+        self.assertEqual(len(balancers), 1)
+        bal = balancers[0]
+        selector = bal["selector"]
+        fallback = bal["fallbackTag"]
+        self.assertTrue(fallback.endswith("-front-ru") or "front-ru" in fallback)
+        self.assertFalse(any("front" in tag for tag in selector))
+        self.assertTrue(any(tag.endswith("-self") or tag.endswith("-reality") or tag.endswith("-ss") for tag in selector))
+        remarks = [c["remarks"] for c in configs]
+        self.assertNotIn("RU front", remarks)
+        self.assertNotIn("Russia", remarks)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ jobs:
   cosign:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: sigstore/cosign-installer@v3.7.0
       - name: Sign attached release assets (best-effort)
         env:

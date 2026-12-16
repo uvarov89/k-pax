@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Confirm GET
         env:
           CONFIRM: ${{ inputs.confirm }}
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 35
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Confirm CONFIGOPS
         env:
           CONFIRM: ${{ inputs.confirm }}

@@ -91,7 +91,7 @@ jobs:
           } > out/SUMMARY.txt
           bash tools/ci/lib/fail_if_marked.sh out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: diagnostics-${{ github.run_id }}

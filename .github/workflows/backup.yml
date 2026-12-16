@@ -102,7 +102,7 @@ jobs:
           rm -rf out/verify out/verify.tar.gz
           echo "integrity=OK stamp=$stamp" | tee out/INTEGRITY.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: backup-${{ github.run_id }}
           path: |

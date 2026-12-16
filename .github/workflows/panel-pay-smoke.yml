@@ -37,7 +37,7 @@ jobs:
           echo "== platega smoke (kpax-ci pay-smoke) =="
           "${SSH[@]}" "gha@${PANEL}" "sudo $CI pay-smoke" | tee out/smoke.txt
           grep -qE '^STATUS=OK' out/smoke.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: panel-pay-smoke-${{ github.run_id }}

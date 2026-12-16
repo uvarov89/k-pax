@@ -90,7 +90,7 @@ jobs:
             echo "::error::diagnose reported STATUS=FAIL (see inline logs above)"
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: deep-diag-${{ github.run_id }}

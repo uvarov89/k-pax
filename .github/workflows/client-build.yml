@@ -87,7 +87,7 @@ jobs:
             echo "got=$got expected=$EXPECTED_SHA256"
             [[ "$got" == "$EXPECTED_SHA256" ]]
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apks-${{ github.run_id }}
           path: build/app/outputs/flutter-apk/*.apk
@@ -117,7 +117,7 @@ jobs:
           if (!(Test-Path 'build/windows/x64/runner/Release/KPax.exe')) { throw 'Missing KPax.exe' }
           New-Item -ItemType Directory -Force artifacts | Out-Null
           Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath 'artifacts/KPax-Windows-test.zip' -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kpax-windows-test-${{ github.run_id }}
           path: artifacts/KPax-Windows-test.zip
@@ -136,7 +136,7 @@ jobs:
           if (!(Test-Path 'build/windows/x64/runner/Release/XPlm.exe')) { throw 'Missing XPlm.exe' }
           New-Item -ItemType Directory -Force artifacts | Out-Null
           Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath 'artifacts/XPlm-Windows-test.zip' -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xplm-windows-test-${{ github.run_id }}
           path: artifacts/XPlm-Windows-test.zip
@@ -157,7 +157,7 @@ jobs:
             echo "Use Codemagic with existing ASC signing — publish is a separate confirmed step."
             grep -nE '^(  )?[A-Za-z0-9_-]+:|^workflows:|name:' codemagic.yaml | head -50 || true
           } | tee ios-build-path.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios-codemagic-note-${{ github.run_id }}
           path: ios-build-path.txt

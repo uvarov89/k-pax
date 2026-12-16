@@ -60,7 +60,6 @@ jobs:
           fi    144.31.169.6    — VPSPay/EU — NO public API — phone: @VPSPay_bot
           pl    2.26.225.213    — VPSPay/EU — NO public API — phone: @VPSPay_bot
           ru    195.133.45.167  — RuVDS API when RUVDS_API_TOKEN set — else RuVDS app
-          ru2   152.228.112.142 — AdminVPS — phone: my.adminvps.ru (API undocumented)
           xplm  45.133.209.80   — edge — phone: provider console
           DNS   Cloudflare     — /kpax dns + CONFIRM: DNS (CLOUDFLARE_* secrets)
           EOF

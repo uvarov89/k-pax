@@ -1,0 +1,12 @@
+[Unit]
+Description=K-Pax TCP MSS clamp and MTU probing
+After=network-pre.target
+Before=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kpax-mss-clamp.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

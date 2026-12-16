@@ -1,0 +1,13 @@
+[Unit]
+Description=K-Pax RU front hop: panel relay then direct exit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/kpax-front-hop.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

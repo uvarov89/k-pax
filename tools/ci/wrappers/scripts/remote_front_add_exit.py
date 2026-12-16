@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Panel-only: add RU/RU2 front path for exit bg (:2446 via panel relay :28446).
+"""Panel-only: add RU front path for exit bg (:2446 via local hop :39446).
 
 Clones front-pl / to-pl shape. Never prints UUID/keys.
 
@@ -19,7 +19,7 @@ ALLOW_EXIT = {"bg"}
 TEMPLATE_EXIT = "pl"
 FRONT_PORT = 2446
 RELAY_PORT = 28446
-FRONTS = ("ru", "ru2")
+FRONTS = ("ru",)
 RELAY_UNIT = Path("/etc/systemd/system/kpax-front-relay.service")
 PANEL_CFG = Path("/etc/k-pax/config.json")
 
@@ -213,8 +213,12 @@ def main() -> int:
             "    if not find_out(dst_out):",
             "        no = copy.deepcopy(src_out)",
             "        no['tag'] = dst_out",
-            "        no['server'] = panel_ip",
-            "        no['server_port'] = relay_port",
+            "        if str(src_out.get('server') or '') in ('127.0.0.1', '::1'):",
+            "            no['server'] = '127.0.0.1'",
+            "            no['server_port'] = 37000 + int(front_port)",
+            "        else:",
+            "            no['server'] = panel_ip",
+            "            no['server_port'] = relay_port",
             "        tls = no.setdefault('tls', {})",
             "        tls['enabled'] = True",
             "        tls['server_name'] = exit_sni",

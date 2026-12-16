@@ -56,7 +56,6 @@ jobs:
             [pl]=2.26.225.213
             [bg]=79.124.7.111
             [ru]=195.133.45.167
-            [ru2]=152.228.112.142
           )
           IFS=',' read -ra items <<< "$TARGETS"
           for id in "${items[@]}"; do

@@ -53,7 +53,7 @@ jobs:
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "gha@$PANEL" "sudo /usr/local/lib/kpax-ci/kpax-ci route-ops $ACTION $TARGET" | tee "$out"
           # Fail closed if remote output does not mention the requested target.
           grep -Eq "REQUESTED_TARGET=$TARGET|ROUTE_OPS action=$ACTION target=$TARGET|AUTH [a-z0-9]+-$TARGET " "$out"
-          grep -Eq "PROBE (direct|ru|ru2)-$TARGET " "$out"
+          grep -Eq "PROBE (direct|ru)-$TARGET " "$out"
           # Never treat cancelled/empty output as success.
           grep -q 'STATUS=OK' "$out"
   repair:

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Comma list: panel,de,fi,pl,ru,ru2,bg,all (ru/ru2 optional — currently offline)'
+        description: 'Comma list: panel,de,fi,pl,ru,bg,all (ru optional)'
         required: true
         default: 'panel,de,fi,pl'
         type: string
@@ -58,13 +58,12 @@ jobs:
             [fi]=144.31.169.6
             [pl]=2.26.225.213
             [ru]=195.133.45.167
-            [ru2]=152.228.112.142
             [bg]=79.124.7.111
           )
 
           list="$TARGETS"
           if [[ "$list" == "all" ]]; then
-            # Keep ru/ru2 out of default "all" while fronts are parked for replacement.
+            # Default "all" stays on panel and exits; add ru explicitly for the front.
             list="panel,de,fi,pl,bg"
           fi
 

@@ -424,7 +424,7 @@ def panel_diagnose(targets: list[str]) -> int:
     else:
         print("ci_e2e_env=missing")
 
-    front = by.get("ru") or by.get("ru2") or {}
+    front = by.get("ru") or {}
     front_host = env.get("E2E_FRONT_HOST") or front.get("host") or ""
     front_sni = env.get("E2E_FRONT_SNI") or front.get("reality_sni") or front.get("self_domain") or ""
     front_pbk = env.get("E2E_FRONT_PBK") or front.get("pbk") or ""
@@ -563,7 +563,7 @@ elif rpub is None:
             fail = 1
 
         # Front outbound toward this exit (ru)
-        for fid in ("ru", "ru2"):
+        for fid in ("ru",):
             fn = by.get(fid)
             if not fn or not fn.get("host"):
                 continue

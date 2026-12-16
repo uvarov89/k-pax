@@ -163,22 +163,24 @@ ALERT_DOWN: set[str] = set()
 ALERT_FRONT_PARTIAL: set[str] = set()
 ALERT_FRONT_LIMIT: set[str] = set()
 ALERT_MEDIA_HTTPS: set[str] = set()
+ALERT_SERVICE = False
+SERVICE_FAILS = 0
 PANEL_STARTED = time.time()
 ALERT_AFTER = 90
 ALERT_EVERY = 20
 FRONT_LIMIT_AFTER = 180
 NODE_WS_PORT = 10086
 PROBE_TIMEOUT = 5
-# Admin/alert front TCP: short + parallel so a dead RU does not stall
-# /admin/stats for ~N_ports * 5s on every refresh.
-FRONT_PROBE_TIMEOUT = 1.5
+# Admin front TCP: long enough for one SYN retry (~1s) plus RTT.
+# A 1.5s cap treated a single lost handshake packet as a dead front.
+FRONT_PROBE_TIMEOUT = 3.5
 FRONT_PROBE_CACHE_TTL = 20.0
 FRONT_PROBE_CACHE: dict[str, tuple[float, tuple[str, ...], tuple[str, ...]]] = {}
 FRONT_PROBE_LOCK = threading.Lock()
 PROBE_FAILS_ALERT = 3
 PROBE_FAILS: dict[str, int] = {}
 PROBE_DOWN: set[str] = set()
-# Front/media alerts used to fire on a single TCP blip (AdminVPS flap spam).
+# Front/media alerts used to fire on a single TCP blip.
 # Require the same consecutive-fail budget as EU spare-channel probes.
 FRONT_PORT_FAILS: dict[str, int] = {}
 FRONT_PARTIAL_FAILS: dict[str, int] = {}
@@ -12564,6 +12566,10 @@ def poll_mail_restore(mail: dict) -> None:
             parsed = BytesParser(policy=email_policy).parsebytes(raw or b"")
             sender = parseaddr(parsed.get("From") or "")[1].strip().lower()
             try:
+                try:
+                    notify_inbox_mail(mail, parsed, sender)
+                except Exception:
+                    print("mail alert", "error", flush=True)
                 if not sender or not mail_sender_ok(parsed, sender):
                     print("mail restore unauthenticated", flush=True)
                 else:
@@ -12612,6 +12618,33 @@ def node_title(node: dict) -> str:
     return titles.get(str(node.get("id") or "").lower(), str(node.get("name") or node["host"]))
 
 
+def mail_plain_text(message) -> str:
+    try:
+        part = message.get_body(preferencelist=("plain", "html"))
+    except Exception:
+        return ""
+    if part is None:
+        return ""
+    try:
+        text = str(part.get_content() or "")
+    except Exception:
+        return ""
+    if part.get_content_type() == "text/html":
+        text = re.sub(r"<[^>]+>", " ", text)
+    return text
+
+
+def notify_inbox_mail(mail: dict, message, sender: str) -> None:
+    own = str(mail.get("user") or "").strip().lower()
+    sender = (sender or "").strip().lower()
+    if not sender or sender == own or sender.startswith("mailer-daemon@"):
+        return
+    brand = "X-Plm" if is_xplm() else "K-Pax"
+    subject = _clip_text(message.get("Subject") or "(без темы)", 180)
+    body = _clip_text(mail_plain_text(message), 1200) or "(пустое письмо)"
+    telegram_send("%s: письмо\nОт: %s\nТема: %s\n\n%s" % (brand, sender, subject, body))
+
+
 def telegram_send(text: str) -> None:
     token = str(CFG.get("telegram_bot_token") or "")
     chat = str(CFG.get("telegram_chat_id") or "")
@@ -12638,7 +12671,7 @@ def probe_node(host: str) -> bool:
 
 
 def probe_media_https(host_ip: str) -> bool:
-    """TLS check of media SNI camouflage on a front IP (dual-A)."""
+    """TLS check of media SNI camouflage on the RU front IP."""
     try:
         context = ssl.create_default_context()
         with socket.create_connection((host_ip, 443), timeout=PROBE_TIMEOUT) as raw:
@@ -12655,12 +12688,26 @@ def probe_media_https(host_ip: str) -> bool:
         return False
 
 
+def _heartbeat_fresh(sample: dict | None, now: float, limit: float) -> bool:
+    return sample is not None and now - float(sample["seen"]) <= limit
+
+
 def check_alerts() -> None:
+    """Telegram only when user paths are actually gone.
+
+    Panel TCP probes to the RU front flap on lost handshake packets while the
+    host and the front→panel relay stay up. Those blips must not page.
+    """
+    global ALERT_SERVICE, SERVICE_FAILS
     now = time.time()
     if now - PANEL_STARTED < ALERT_AFTER or not CFG.get("telegram_chat_id"):
         return
     with DEVICE_LOCK:
         snapshot = {host: dict(sample) for host, sample in NODE_HEALTH.items()}
+    exits_total = 0
+    exits_up = 0
+    front_present = False
+    front_up = False
     for node in CFG["nodes"]:
         # Intentionally offline (e.g. BG Suspended / maintenance): no Telegram spam.
         if not node_enabled(node):
@@ -12676,105 +12723,37 @@ def check_alerts() -> None:
                 FRONT_PARTIAL_FAILS[host] = 0
                 MEDIA_HTTPS_FAILS[host] = 0
             continue
-        title = node_title(node)
+        host = str(node.get("host") or "")
+        sample = snapshot.get(host) if host else None
         if is_front_node(node):
-            host = str(node.get("host") or title)
-            ok, bad = probe_front_ports(node)
-            ports = node.get("front_ports") or {}
-            silent = bool(ports) and len(bad) >= len(ports)
-            partial = bool(ok) and bool(bad)
-            if silent:
-                FRONT_PORT_FAILS[host] = FRONT_PORT_FAILS.get(host, 0) + 1
-            else:
-                FRONT_PORT_FAILS[host] = 0
-            if (
-                FRONT_PORT_FAILS.get(host, 0) >= PROBE_FAILS_ALERT
-                and host not in ALERT_DOWN
-            ):
-                telegram_send("%s: порты фронта не отвечают (%s)." % (title, ", ".join(bad)))
-                ALERT_DOWN.add(host)
-                print("alert down", title, flush=True)
-            elif not silent and host in ALERT_DOWN:
-                telegram_send("%s снова отвечает на front_ports." % title)
-                ALERT_DOWN.discard(host)
-                print("alert up", title, flush=True)
-            if partial:
-                FRONT_PARTIAL_FAILS[host] = FRONT_PARTIAL_FAILS.get(host, 0) + 1
-            else:
-                FRONT_PARTIAL_FAILS[host] = 0
-            if (
-                FRONT_PARTIAL_FAILS.get(host, 0) >= PROBE_FAILS_ALERT
-                and host not in ALERT_FRONT_PARTIAL
-            ):
-                telegram_send(
-                    "%s: часть front_ports недоступна (ок: %s; нет: %s)."
-                    % (title, ", ".join(ok), ", ".join(bad))
-                )
-                ALERT_FRONT_PARTIAL.add(host)
-                print("alert front partial", title, flush=True)
-            elif not partial and host in ALERT_FRONT_PARTIAL:
-                telegram_send("%s: все front_ports снова в порядке." % title)
-                ALERT_FRONT_PARTIAL.discard(host)
-            # k-pax-limit heartbeats land in NODE_HEALTH[host].
-            sample = snapshot.get(host)
-            limit_silent = sample is None or now - float(sample["seen"]) > FRONT_LIMIT_AFTER
-            if (not silent) and limit_silent and host not in ALERT_FRONT_LIMIT:
-                telegram_send(
-                    "%s: нет свежих данных нагрузки >%ds (проверьте k-pax-limit)."
-                    % (title, FRONT_LIMIT_AFTER)
-                )
-                ALERT_FRONT_LIMIT.add(host)
-                print("alert front limit", title, flush=True)
-            elif not limit_silent and host in ALERT_FRONT_LIMIT:
-                telegram_send("%s: нагрузка снова приходит с ноды." % title)
-                ALERT_FRONT_LIMIT.discard(host)
-            if host and not probe_media_https(host):
-                MEDIA_HTTPS_FAILS[host] = MEDIA_HTTPS_FAILS.get(host, 0) + 1
-            else:
-                MEDIA_HTTPS_FAILS[host] = 0
-            if (
-                MEDIA_HTTPS_FAILS.get(host, 0) >= PROBE_FAILS_ALERT
-                and host not in ALERT_MEDIA_HTTPS
-            ):
-                telegram_send(
-                    "%s: HTTPS %s:443 (SNI camouflage) не отвечает."
-                    % (title, MEDIA_HTTPS_HOST)
-                )
-                ALERT_MEDIA_HTTPS.add(host)
-                print("alert media https", title, flush=True)
-            elif (
-                MEDIA_HTTPS_FAILS.get(host, 0) == 0
-                and host in ALERT_MEDIA_HTTPS
-            ):
-                telegram_send("%s: HTTPS %s снова отвечает." % (title, MEDIA_HTTPS_HOST))
-                ALERT_MEDIA_HTTPS.discard(host)
+            front_present = True
+            # Heartbeat is front→panel, the same direction as user relay traffic.
+            front_up = _heartbeat_fresh(sample, now, FRONT_LIMIT_AFTER)
             continue
-        host = node["host"]
-        sample = snapshot.get(host)
-        silent = sample is None or now - float(sample["seen"]) > ALERT_AFTER
-        if silent and host not in ALERT_DOWN:
-            telegram_send("%s недоступна. Нет данных больше %d секунд." % (title, ALERT_AFTER))
-            ALERT_DOWN.add(host)
-            print("alert down", title, flush=True)
-        elif not silent and host in ALERT_DOWN:
-            telegram_send("%s снова на связи." % title)
-            ALERT_DOWN.discard(host)
-            print("alert up", title, flush=True)
-        if probe_node(host):
-            PROBE_FAILS[host] = 0
-            if host in PROBE_DOWN:
-                telegram_send("%s: запасной канал снова отвечает." % title)
-                PROBE_DOWN.discard(host)
-                print("probe up", title, flush=True)
-        else:
+        exits_total += 1
+        fresh = _heartbeat_fresh(sample, now, ALERT_AFTER)
+        if fresh or (host and probe_node(host)):
+            exits_up += 1
+            if host:
+                PROBE_FAILS[host] = 0
+        elif host:
             PROBE_FAILS[host] = PROBE_FAILS.get(host, 0) + 1
-            if PROBE_FAILS[host] >= PROBE_FAILS_ALERT and host not in PROBE_DOWN:
-                telegram_send(
-                    "%s: запасной канал не отвечает около %d секунд. Основной статус: %s."
-                    % (title, PROBE_FAILS[host] * ALERT_EVERY, "нет данных" if silent else "узел на связи")
-                )
-                PROBE_DOWN.add(host)
-                print("probe down", title, flush=True)
+    service_down = exits_total > 0 and exits_up == 0 and (not front_present or not front_up)
+    if service_down:
+        SERVICE_FAILS += 1
+    else:
+        if ALERT_SERVICE:
+            telegram_send("Сервис снова доступен.")
+            print("alert service up", flush=True)
+        SERVICE_FAILS = 0
+        ALERT_SERVICE = False
+    if SERVICE_FAILS >= PROBE_FAILS_ALERT and not ALERT_SERVICE:
+        telegram_send(
+            "Сервис недоступен: нет живых выходов и фронт не подтверждает связь. "
+            "Пользователи не могут выйти через сервис."
+        )
+        ALERT_SERVICE = True
+        print("alert service down", flush=True)
 
 
 def alert_loop() -> None:

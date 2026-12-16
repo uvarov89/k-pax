@@ -23,13 +23,18 @@ case "$ROLE" in
     tcp 127.0.0.1 28443 relay-de
     tcp 127.0.0.1 28444 relay-fi
     tcp 127.0.0.1 28445 relay-pl
+    tcp 127.0.0.1 28446 relay-bg
     tcp 31.77.116.51 443 de443
     tcp 144.31.169.6 443 fi443
     tcp 2.26.225.213 443 pl443
-    # RU/RU2 fronts temporarily out of fleet (possible host replacement).
-    # Re-enable TCP probes when nodes.ru/ru2.enabled=true again.
-    echo "tcp ru* SKIP (fronts disabled in panel-config)"
-    echo "tcp ru2* SKIP (fronts disabled in panel-config)"
+    if python3 -c 'import json,sys; n=next((x for x in json.load(open("/etc/k-pax/config.json")).get("nodes") or [] if x.get("id")=="ru"), {}); sys.exit(0 if n and n.get("enabled", True) is not False else 1)'; then
+      tcp 195.133.45.167 2443 ru2443
+      tcp 195.133.45.167 2444 ru2444
+      tcp 195.133.45.167 2445 ru2445
+      tcp 195.133.45.167 2446 ru2446
+    else
+      echo "tcp ru* SKIP (front disabled in panel-config)"
+    fi
     if curl -fsS -m 5 http://127.0.0.1:8787/healthz >/dev/null; then
       echo "http healthz ok"
     else
@@ -41,15 +46,12 @@ case "$ROLE" in
   front)
     tcp 77.221.154.107 28443 relay-de
     tcp 77.221.154.107 28444 relay-fi
-    # PL relay may be firewalled briefly after enable — soft-mark so DE/FI health still gates.
-    if timeout 3 bash -c "echo >/dev/tcp/77.221.154.107/28445" 2>/dev/null; then
-      echo "tcp relay-pl 77.221.154.107:28445 open"
-    else
-      echo "tcp relay-pl 77.221.154.107:28445 WARN (PL path)"
-    fi
+    tcp 77.221.154.107 28445 relay-pl
+    tcp 77.221.154.107 28446 relay-bg
     tcp 127.0.0.1 2443 local2443
     tcp 127.0.0.1 2444 local2444
     tcp 127.0.0.1 2445 local2445
+    tcp 127.0.0.1 2446 local2446
     ;;
   exit)
     tcp 127.0.0.1 443 local443

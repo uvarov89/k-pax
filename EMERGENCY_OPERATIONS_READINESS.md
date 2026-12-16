@@ -23,7 +23,7 @@
 
 ## 1. Что уже работает
 
-- **Продукт в проде:** панель K-Pax (`k-pax.space` / `sub.k-pax.space`), edge X-Plm (`x-plm.online`), exit DE/FI/BG, РФ-фронты `ru`/`ru2`, CDN front `cdn.k-pax.space` (документировано в `docs/OPS-RUNBOOK.md`).
+- **Продукт в проде:** панель K-Pax (`k-pax.space` / `sub.k-pax.space`), edge X-Plm (`x-plm.online`), exit DE/FI/BG, РФ-фронт `ru`, CDN front `cdn.k-pax.space` (документировано в `docs/OPS-RUNBOOK.md`).
 - **Клиентские релизы:** Android APK и Windows EXE публикуются на GitHub Releases (`uvarov89/k-pax`); панель отдаёт updater JSON через константы `ANDROID_APP_*` / `WINDOWS_APP_*` / `XPLM_*` в `server/panel.py` (на момент проверки кода — **1.0.73** asset URL).
 - **Локальная подпись Android:** keystore + `key.properties` на машине владельца; скрипты `scripts/publish-android-*.ps1` собирают flavors `kpaxDirect` / `xplmDirect` и сверяют cert с предыдущим релизом.
 - **CI smoke (без прод-секретов):**  
@@ -125,8 +125,7 @@ Deploy-to-panel job дополнительно: доступ к secret SSH key (
 | Exit FI | `kpax-fi` → `144.31.169.6` | то же |
 | Exit BG | `kpax-bg` → `79.124.7.111` | то же |
 | X-Plm edge | `xplm` → `45.133.209.80` | Caddy → origin panel IP (не через CF hostname) |
-| RU front 1 | `kpax-ru` → `195.133.45.167` | Reality front; SSH с ноутбука может быть закрыт — управление с `kpax` |
-| RU front 2 | `kpax-ru2` → `152.228.112.142` | то же |
+| RU front | `kpax-ru` → `195.133.45.167` | Reality front; SSH с ноутбука может быть закрыт — управление с `kpax` |
 
 Потоки:
 
@@ -180,7 +179,7 @@ Deploy-to-panel job дополнительно: доступ к secret SSH key (
 
 Ограничения:
 
-- `kpax-ru` / `kpax-ru2` часто только через `kpax` — remote agent должен уметь jump.
+- `kpax-ru` часто только через `kpax` — remote agent должен уметь jump.
 - Live SSH/presence в этом прогоне **не проверялись**.
 
 ---

@@ -34,13 +34,12 @@ Host kpax-de       → 31.77.116.51     # exit DE (IP сменён хостер�
 Host kpax-fi       → 144.31.169.6     # exit FI
 Host kpax-bg       → 79.124.7.111     # exit BG
 Host xplm          → 45.133.209.80    # бренд X-PLM (edge → панель K-Pax)
-Host kpax-ru       → 195.133.45.167   # РФ-фронт 1 (RuVDS)
-Host kpax-ru2      → 152.228.112.142  # РФ-фронт 2 (AdminVPS)
+Host kpax-ru       → 195.133.45.167   # РФ-фронт (RuVDS)
 User root
 IdentityFile ~/.ssh/k-pax_ed25519
 IdentitiesOnly yes
 ```
-Ключ панели → ноды: `/etc/k-pax/id_ed25519` (на kpax). `kpax-ru` / `kpax-ru2` с ноутбука могут быть недоступны по SSH (фильтр хостера); управление — с `kpax`.
+Ключ панели → ноды: `/etc/k-pax/id_ed25519` (на kpax). `kpax-ru` с ноутбука может быть недоступен по SSH (фильтр хостера); управление — с `kpax`.
 
 Публичный ключ: `~/.ssh/k-pax_ed25519.pub`  
 Known hosts: `~/.ssh/known_hosts`
@@ -72,20 +71,16 @@ Hostname панели сейчас: `matchstaff.ptr.network` (IP `77.221.154.107
 
 Ноды в конфиге: `de` → `31.77.116.51`, `fi` → `144.31.169.6`, `bg` → `79.124.7.111`.
 
-РФ-фронты (whitelist fallback / spare при резе зарубежья, ноя 2026):
+РФ-фронт (whitelist fallback / spare при резе зарубежья):
 
 | id | Хостер | IP | Подписка (connect host) |
 |----|--------|-----|-------------------------|
 | `ru` | RuVDS | `195.133.45.167` | `media.nastolkashop.store` (`self_domain`) |
-| `ru2` | AdminVPS | `152.228.112.142` | сам IP (без `self_domain`, отдельная spare-строка) |
 
-Оба: `role: front`, SNI `media.nastolkashop.store`, `front_ports` de=2443 / fi=2444 / bg=2445 → Reality inbound на РФ, outbound Reality на EU. В подписке **не** отдельная страна: те же Германия/Финляндия/Болгария, non-443 — spare после прямого EU. На каждой машине: `sing-box` + камуфляж HTTPS на `:443` и handshake `:8446` (на `ru` — nginx+LE; на `ru2` — Caddy, TLS **1.2 only** по KB AdminVPS, сертификат скопирован с `ru`). Relay UUID / ключи: `/var/lib/k-pax-ru/reality.env`.
+`role: front`, SNI `media.nastolkashop.store`, `front_ports` de=2443 / fi=2444 / pl=2445 / bg=2446 → Reality inbound на РФ, outbound Reality на EU через relay панели. В подписке **не** отдельная страна: те же Германия/Финляндия/Болгария, non-443 — spare после прямого EU. На машине: `sing-box` + nginx+LE на `:443` и handshake `:8446`. Relay UUID / ключи: `/var/lib/k-pax-ru/reality.env`.
 
-DNS Namecheap (`nastolkashop.store` → Advanced DNS): dual-A Host=`media` → `195.133.45.167` и `152.228.112.142`.  
-Продление LE: certbot на `ru` (`media.nastolkashop.store`). Автосинк на `ru2`:
-- deploy-hook на `ru`: `/etc/letsencrypt/renewal-hooks/deploy/sync-media-ru2.sh` → `/etc/ssl/media/` + `systemctl reload caddy`
-- запасной таймер на панели: `kpax-sync-media-cert.timer` → `/usr/local/sbin/kpax-sync-media-cert.sh` (каждые 6ч)
-Ручной прогон: `ssh kpax '/usr/local/sbin/kpax-sync-media-cert.sh'`.
+DNS Namecheap (`nastolkashop.store` → Advanced DNS): Host=`media` → только `195.133.45.167`.  
+Продление LE: certbot на `ru` (`media.nastolkashop.store`).
 
 Trial: `TRIAL_DAYS = 14`. Лимит устройств: `DEVICE_LIMIT = 2`.
 
@@ -141,7 +136,7 @@ ssh kpax "python3 -m py_compile /opt/k-pax/panel.py && systemctl restart k-pax &
 
 Скрипты в репо: `server/k-pax-user.py`, `server/k-pax-limit.py`, `server/node-allowlist.py`, …
 
-Ночной `node_maintenance` (~01:30 UTC): только remove expired + top-up fresh spares (без nightly re-push уже лежащих spare). `k-pax-user.py` идемпотентен (`ok` vs `ok changed`); реальный рестарт `sing-box`/`xray` только при `changed`. Между нодами пауза `MAINTENANCE_STAGGER_SEC` (60с), чтобы Auto мог уйти на живой exit. Ошибка **front** (ru/ru2) — warn, commit всё равно; ошибка DE/FI/BG — abort commit. Деплой user-скрипта: `scp server/k-pax-user.py` → каждая нода `/usr/local/sbin/k-pax-user.py` + `chmod 755` (и копия на панели `/opt/k-pax/k-pax-user.py`).
+Ночной `node_maintenance` (~01:30 UTC): только remove expired + top-up fresh spares (без nightly re-push уже лежащих spare). `k-pax-user.py` идемпотентен (`ok` vs `ok changed`); реальный рестарт `sing-box`/`xray` только при `changed`. Между нодами пауза `MAINTENANCE_STAGGER_SEC` (60с), чтобы Auto мог уйти на живой exit. Ошибка **front** (`ru`) — warn, commit всё равно; ошибка DE/FI/BG — abort commit. Деплой user-скрипта: `scp server/k-pax-user.py` → каждая нода `/usr/local/sbin/k-pax-user.py` + `chmod 755` (и копия на панели `/opt/k-pax/k-pax-user.py`).
 
 ### X-Plm edge (xplm)
 

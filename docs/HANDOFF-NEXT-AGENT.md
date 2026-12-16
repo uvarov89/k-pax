@@ -36,10 +36,10 @@ Read-only:
 
 ```text
 /kpax health
-/kpax diag panel,de,fi,pl,ru,ru2
+/kpax diag panel,de,fi,pl,ru
 /kpax diagnose targets=pl
 /kpax e2e
-/kpax config-get kind=singbox targets=panel,de,fi,pl,ru,ru2
+/kpax config-get kind=singbox targets=panel,de,fi,pl,ru
 /kpax route-audit target=pl
 /kpax route-plan target=pl
 ```
@@ -72,8 +72,8 @@ CONFIRM: CONFIGOPS
 | ID | IP | Role | Status |
 |----|-----|------|--------|
 | panel | 77.221.154.107 | panel + relay + Caddy | OK |
-| de / fi / pl | 31.77.116.51 / 144.31.169.6 / 2.26.225.213 | exits | SoftProbe OK direct + RU + RU2 |
-| ru / ru2 | 195.133.45.167 / 152.228.112.142 | fronts | OK (RU2 Caddy TLS1.3 fixed) |
+| de / fi / pl | 31.77.116.51 / 144.31.169.6 / 2.26.225.213 | exits | SoftProbe OK direct + RU |
+| ru | 195.133.45.167 | front | SoftProbe OK; DNS `media` only this IP |
 | bg | 79.124.7.111 | SoftProbe direct OK (2026-12-02); no RU front; `gha@` SSH denied | panel→root |
 | xplm | 45.133.209.80 | brand edge | — |
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=K-Pax panel relay firewall: RU front only
+After=network-pre.target ufw.service
+Before=kpax-front-relay.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kpax-relay-fw.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

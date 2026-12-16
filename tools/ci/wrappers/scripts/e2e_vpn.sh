@@ -161,18 +161,13 @@ run_path() {
   return 1
 }
 
-# RU / RU2 must stay distinct (P0.1). Legacy E2E_FRONT_* aliases map to RU only.
+# Legacy E2E_FRONT_* aliases map to the RU front.
 RU_HOST="${E2E_RU_HOST:-${E2E_FRONT_HOST:-}}"
 RU_SNI="${E2E_RU_SNI:-${E2E_FRONT_SNI:-}}"
 RU_PBK="${E2E_RU_PBK:-${E2E_FRONT_PBK:-}}"
 RU_SID="${E2E_RU_SID:-${E2E_FRONT_SID:-}}"
-RU2_HOST="${E2E_RU2_HOST:-}"
-RU2_SNI="${E2E_RU2_SNI:-}"
-RU2_PBK="${E2E_RU2_PBK:-}"
-RU2_SID="${E2E_RU2_SID:-}"
 
-# Read-only fill from panel config when ci-e2e.env predates RU2 fields
-# (avoids collapsing into RU; does not write the env file).
+# Read-only fill from panel config.
 fill_front_from_cfg() {
   local nid="$1"
   python3 - "$nid" <<'PY'
@@ -187,7 +182,6 @@ def pick(*keys):
         if v:
             return v
     return ""
-# Prefer IP host so shared self_domain cannot collapse RU into RU2.
 host = pick("host")
 sni = pick("reality_sni", "self_domain", "host")
 pbk = pick("pbk")
@@ -212,10 +206,9 @@ PY
 }
 
 FRONTS_LIVE=1
-if [[ "$(front_node_enabled ru 2>/dev/null || echo 0)" != "1" ||
-      "$(front_node_enabled ru2 2>/dev/null || echo 0)" != "1" ]]; then
+if [[ "$(front_node_enabled ru 2>/dev/null || echo 0)" != "1" ]]; then
   FRONTS_LIVE=0
-  echo "e2e fronts parked (nodes.ru/ru2.enabled=false) — require direct exits only"
+  echo "e2e front parked (nodes.ru.enabled=false) — require direct exits only"
 fi
 
 # Always prefer panel node IP for dial target (env may still hold shared self_domain).
@@ -225,14 +218,7 @@ if ((${#_ru[@]} >= 4)) && [[ -n "${_ru[0]}" ]]; then
   RU_SNI="${RU_SNI:-${_ru[1]}}"
   RU_PBK="${RU_PBK:-${_ru[2]}}"
   RU_SID="${RU_SID:-${_ru[3]}}"
-fi
-mapfile -t _ru2 < <(fill_front_from_cfg ru2 2>/dev/null || true)
-if ((${#_ru2[@]} >= 4)) && [[ -n "${_ru2[0]}" ]]; then
-  RU2_HOST="${_ru2[0]}"
-  RU2_SNI="${RU2_SNI:-${_ru2[1]}}"
-  RU2_PBK="${RU2_PBK:-${_ru2[2]}}"
-  RU2_SID="${RU2_SID:-${_ru2[3]}}"
-  echo "e2e dial hosts from config.json IPs ru=${RU_HOST} ru2=${RU2_HOST}"
+  echo "e2e dial host from config.json IP ru=${RU_HOST}"
 fi
 
 if [[ "$FRONTS_LIVE" -eq 1 ]]; then
@@ -240,24 +226,13 @@ if [[ "$FRONTS_LIVE" -eq 1 ]]; then
     echo "TOOL_FAIL RU front Reality params missing"
     TOOL_FAIL=1
   fi
-  if [[ -z "$RU2_HOST" || -z "$RU2_SNI" || -z "$RU2_PBK" || -z "$RU2_SID" ]]; then
-    echo "TOOL_FAIL RU2 front Reality params missing (refusing to collapse into RU)"
-    TOOL_FAIL=1
-  fi
-  if [[ -n "$RU_HOST" && -n "$RU2_HOST" && "$RU_HOST" == "$RU2_HOST" ]]; then
-    echo "TOOL_FAIL RU and RU2 hosts identical — cannot distinguish fronts"
-    TOOL_FAIL=1
-  fi
 
-  # Required matrix per exit: direct + ru + ru2 SoftProbe with matching egress IP.
+  # Required matrix per exit: direct + ru SoftProbe with matching egress IP.
   run_path "ru-de" "$RU_HOST" 2443 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_DE_IP:-}" 1 || true
   run_path "ru-fi" "$RU_HOST" 2444 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
   run_path "ru-pl" "$RU_HOST" 2445 "$RU_SNI" "$RU_PBK" "$RU_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
-  run_path "ru2-de" "$RU2_HOST" 2443 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_DE_IP:-}" 1 || true
-  run_path "ru2-fi" "$RU2_HOST" 2444 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_FI_IP:-}" 1 || true
-  run_path "ru2-pl" "$RU2_HOST" 2445 "$RU2_SNI" "$RU2_PBK" "$RU2_SID" "${E2E_EXPECT_PL_IP:-}" 1 || true
 else
-  for k in ru-de ru-fi ru-pl ru2-de ru2-fi ru2-pl; do
+  for k in ru-de ru-fi ru-pl; do
     mark "$k" SKIP_PARKED
   done
 fi
@@ -287,7 +262,7 @@ if [[ -d "$LOG_DIR" ]]; then
   fi
 fi
 
-# Nine labeled paths when fronts live; direct-only while RU/RU2 are parked.
+# Direct + RU front when the front is live; direct-only while it is parked.
 if [[ "$TOOL_FAIL" -ne 0 ]]; then
   echo "STATUS=FAIL"
   echo "CLASS=TOOL"
@@ -321,7 +296,7 @@ if [[ "$VPN_FAIL" -ne 0 || "$MATRIX_OK" -ne 1 ]]; then
   echo "STATUS=FAIL"
   echo "CLASS=VPN"
   if [[ "$FRONTS_LIVE" -eq 1 ]]; then
-    echo "E2E_FAIL one or more required RU/RU2/direct paths failed"
+    echo "E2E_FAIL one or more required RU/direct paths failed"
   else
     echo "E2E_FAIL one or more required direct paths failed (fronts parked)"
   fi
@@ -332,8 +307,8 @@ echo "STATUS=OK"
 echo "CLASS=VPN"
 echo "PL_PATH=OK"
 if [[ "$FRONTS_LIVE" -eq 1 ]]; then
-  echo "RU_RU2_DISTINGUISHED=OK"
+  echo "RU_FRONT=OK"
 else
-  echo "RU_RU2_PARKED=OK"
+  echo "RU_FRONT_PARKED=OK"
 fi
 echo "DONE"

@@ -71,7 +71,6 @@ def main() -> None:
 
     by_id = {n["id"]: n for n in cfg.get("nodes") or []}
     ru = by_id.get("ru") or {}
-    ru2 = by_id.get("ru2") or {}
     de = by_id.get("de") or {}
     fi = by_id.get("fi") or {}
     pl = by_id.get("pl") or {}
@@ -84,20 +83,12 @@ def main() -> None:
                 return v
         return ""
 
-    # Connect host must be the node IP (not shared self_domain) so RU ≠ RU2.
+    # Connect host must be the node IP (not shared self_domain).
     # SNI stays Reality/domain. Legacy E2E_FRONT_* aliases map to RU only.
     ru_host = req(ru, "host")
     ru_sni = req(ru, "reality_sni", "self_domain", "host")
     ru_pbk = req(ru, "pbk")
     ru_sid = req(ru, "sid")
-    ru2_host = req(ru2, "host")
-    ru2_sni = req(ru2, "reality_sni", "self_domain", "host")
-    ru2_pbk = req(ru2, "pbk")
-    ru2_sid = req(ru2, "sid")
-    if ru_host and ru2_host and ru_host == ru2_host:
-        print("STATUS=FAIL RU and RU2 host IPs identical")
-        conn.close()
-        raise SystemExit(1)
 
     lines = [
         f"E2E_PUBLIC_ID={PUBLIC_ID}",
@@ -111,11 +102,6 @@ def main() -> None:
         f"E2E_FRONT_SNI={ru_sni}",
         f"E2E_FRONT_PBK={ru_pbk}",
         f"E2E_FRONT_SID={ru_sid}",
-        # RU2 front Reality — distinct host/keys; never collapse into RU.
-        f"E2E_RU2_HOST={ru2_host}",
-        f"E2E_RU2_SNI={ru2_sni}",
-        f"E2E_RU2_PBK={ru2_pbk}",
-        f"E2E_RU2_SID={ru2_sid}",
         # Direct exits — individual keys only (empty = skip, never borrow front keys)
         f"E2E_DE_HOST={req(de, 'host')}",
         f"E2E_DE_SNI={req(de, 'reality_sni', 'self_domain')}",
@@ -150,22 +136,8 @@ def main() -> None:
         )
         if not val
     ]
-    missing_ru2 = [
-        name
-        for name, val in (
-            ("E2E_RU2_HOST", ru2_host),
-            ("E2E_RU2_SNI", ru2_sni),
-            ("E2E_RU2_PBK", ru2_pbk),
-            ("E2E_RU2_SID", ru2_sid),
-        )
-        if not val
-    ]
     if missing_ru:
         print("STATUS=FAIL missing RU front Reality fields", ",".join(missing_ru))
-        conn.close()
-        raise SystemExit(1)
-    if missing_ru2:
-        print("STATUS=FAIL missing RU2 front Reality fields", ",".join(missing_ru2))
         conn.close()
         raise SystemExit(1)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -17,7 +17,8 @@ Cloudflare (k-pax.space DNS; cdn proxied) ──► Panel VPS (Caddy → k-pax :
     │                                              ├─ kpax-front-relay :28443-28445
     │                                              └─ SSH push users → nodes
     │
-    ├─ RU / RU2 fronts (:2443 DE, :2444 FI, :2445 PL, :2446 BG) ──Reality──► exits :443 (via panel relay 28443–28446)
+    ├─ RU front (:2443 DE, :2444 FI, :2445 PL, :2446 BG) ──local hop──► panel relay :28443–28446, then direct exit :443
+    ├─ TCP MSS 1280 on panel, RU front and exits (path MTU ~1456)
     └─ Direct Reality to DE/FI/PL :443 (path-dependent from RF)
 
 X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF HTML)
@@ -30,10 +31,9 @@ X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF 
 | panel | `77.221.154.107` | `matchstaff.ptr.network`; `k-pax.space`, `sub.k-pax.space` | Admin panel, Caddy, relay, DB | Linux (Debian/Ubuntu family) **CONFIRMED** | **NEEDS VERIFY** (CPU/RAM) | active **CONFIRMED** | SSH root (ops laptop); `gha`→`kpax-ci` via Actions |
 | de | `31.77.116.51` | `files.nastolkashop.store` | Exit Reality DE | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** (2026-11-27) | SSH from panel; `gha`→`kpax-ci` |
 | fi | `144.31.169.6` | `static.nastolkashop.store` | Exit Reality FI | Linux | **NEEDS VERIFY** | active SoftProbe OK **CONFIRMED** | same |
-| pl | `2.26.225.213` | `pl.k-pax.space` | Exit Reality PL | Linux | **NEEDS VERIFY** | SoftProbe direct+RU+RU2 OK **CONFIRMED 2026-11-29** (DNS+shared UUID restored) | same |
-| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: true` SoftProbe direct OK **CONFIRMED 2026-12-02**; RU/RU2 front `:2446` via relay `28446` (see `front-add-exit`). | Panel→`root@bg` OK; **`gha@bg` Permission denied** (use panel jump / deep-diag) |
+| pl | `2.26.225.213` | `pl.k-pax.space` | Exit Reality PL | Linux | **NEEDS VERIFY** | SoftProbe direct+RU OK **CONFIRMED** | same |
+| bg | `79.124.7.111` | `img.nastolkashop.store` | Exit BG | Linux | **NEEDS VERIFY** | `enabled: true` SoftProbe direct OK **CONFIRMED 2026-12-02**; RU front `:2446` via local hop then relay `28446`. | Panel→`root@bg` OK; **`gha@bg` Permission denied** (use panel jump / deep-diag) |
 | ru | `195.133.45.167` | `media.nastolkashop.store` | RU front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED** | Prefer jump from panel (hoster SSH filter) |
-| ru2 | `152.228.112.142` | dual-A `media` | RU2 front | Linux | **NEEDS VERIFY** | SoftProbe OK **CONFIRMED 2026-11-29** (Caddy TLS1.3 for Reality handshake) | same |
 | xplm | `45.133.209.80` | `x-plm.online` | Brand edge → panel | Linux | **NEEDS VERIFY** | active **CONFIRMED** (docs) | SSH `xplm` |
 
 ## Ports (typical)
@@ -42,7 +42,7 @@ X-Plm edge (x-plm.online) ──reverse_proxy──► Panel origin (not via CF 
 |-----------|-------|
 | Panel Caddy | 80/443 → `k-pax` `127.0.0.1:8787` |
 | Front Reality | 2443 (DE), 2444 (FI), 2445 (PL), 2446 (BG); camouflage 443 / handshake 8446 |
-| Panel TCP relay | 28443→DE, 28444→FI, 28445→PL, 28446→BG |
+| Panel TCP relay | 28443→DE, 28444→FI, 28445→PL, 28446→BG; accept only `195.133.45.167` and localhost |
 | Exit Reality | 443 (+ self-steal 2053 historically) |
 | SSH | 22 |
 

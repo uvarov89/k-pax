@@ -1,0 +1,15 @@
+[Unit]
+Description=K-Pax emergency front→EU TCP relays
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Default socat listen backlog is 5. Front sessions arrive in bursts and
+# overflow that queue (panel ListenDrops), which looks like a dead path.
+ExecStart=/bin/bash -c 'socat TCP-LISTEN:28443,bind=0.0.0.0,fork,reuseaddr,backlog=1024 TCP:31.77.116.51:443 & socat TCP-LISTEN:28444,bind=0.0.0.0,fork,reuseaddr,backlog=1024 TCP:144.31.169.6:443 & socat TCP-LISTEN:28445,bind=0.0.0.0,fork,reuseaddr,backlog=1024 TCP:2.26.225.213:443 & socat TCP-LISTEN:28446,bind=0.0.0.0,fork,reuseaddr,backlog=1024 TCP:79.124.7.111:443 & wait'
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

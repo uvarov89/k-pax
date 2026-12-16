@@ -24,7 +24,7 @@ on:
           - remote-dns-fix
           - front-add-exit
       targets:
-        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru,ru2 (remote-dns-fix/front-add-exit: exit id; runs on panel)'
+        description: 'Comma hosts ids: panel,de,fi,pl,bg,ru (remote-dns-fix/front-add-exit: exit id; runs on panel)'
         required: true
         default: 'panel,pl'
         type: string
@@ -80,7 +80,6 @@ jobs:
             [pl]=2.26.225.213
             [bg]=79.124.7.111
             [ru]=195.133.45.167
-            [ru2]=152.228.112.142
           )
           IFS=',' read -ra items <<< "$TARGETS"
           for id in "${items[@]}"; do
@@ -92,7 +91,7 @@ jobs:
               health)
                 role=exit
                 [[ "$id" == "panel" ]] && role=panel
-                [[ "$id" == "ru" || "$id" == "ru2" ]] && role=front
+                [[ "$id" == "ru" ]] && role=front
                 remote="sudo $CI health $role"
                 ;;
               validate-singbox) remote="sudo $CI validate-singbox" ;;

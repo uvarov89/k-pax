@@ -509,13 +509,19 @@ class VpnController extends ChangeNotifier {
         : DateTime.now().difference(_connectedAt!).inMilliseconds;
     final dropUp = uploadBytesTotal;
     final dropDown = downloadBytesTotal;
-    _diagnostics.logTunnelDrop(
-      node: lastNode,
-      connectedMs: dropMs,
-      upTotal: dropUp,
-      downTotal: dropDown,
-      errorCode: normalized,
-    );
+    // Engine status "stopped" is also the idle state at app start and the echo of our own
+    // disconnect / failover stop. Only a tunnel that was really up and still wanted is a drop.
+    if (connectionState == VpnConnectionState.connected &&
+        _connectedAt != null &&
+        _wantConnected) {
+      _diagnostics.logTunnelDrop(
+        node: lastNode,
+        connectedMs: dropMs,
+        upTotal: dropUp,
+        downTotal: dropDown,
+        errorCode: normalized,
+      );
+    }
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _connectedAt = null;

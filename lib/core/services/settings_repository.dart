@@ -9,6 +9,7 @@ import 'package:pulse_vpn/core/models/app_settings.dart';
 import 'package:pulse_vpn/core/models/connection_models.dart';
 import 'package:pulse_vpn/core/models/split_tunnel.dart';
 import 'package:pulse_vpn/core/models/subscription.dart';
+import 'package:pulse_vpn/core/services/subscription_link.dart' show FetchedSubscription;
 import 'package:pulse_vpn/core/security/kill_switch_capabilities.dart';
 
 class SettingsRepository {
@@ -79,6 +80,7 @@ class SettingsRepository {
 
   static const _secureUrl = 'secure_subscription_url';
   static const _secureList = 'secure_subscriptions';
+  static const _secureSubCache = 'secure_subscription_cache';
   static const _secureLoginSession = 'secure_login_session';
   static const _secureLoginMeta = 'secure_login_meta';
 
@@ -342,6 +344,50 @@ class SettingsRepository {
     await p.setInt(_kFriendsConverted, account.friendsConverted);
     await p.setString(_kDisplayName, account.displayName ?? 'Guest');
   }
+
+  /// Last good body of an owned subscription. It holds node credentials, so it
+  /// lives in secure storage only and is never mirrored to plaintext prefs.
+  Future<void> saveSubscriptionCache(
+    String url,
+    FetchedSubscription fetched,
+  ) async {
+    try {
+      await _secureWrite(
+        _secureSubCache,
+        jsonEncode({
+          'url': url,
+          'body': fetched.body,
+          'userinfo': fetched.userinfo,
+          'public_id': fetched.publicId,
+          'title': fetched.title,
+          'needs_email': fetched.needsEmailLink,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// The cached body, only when it was stored for exactly this [url].
+  Future<FetchedSubscription?> loadSubscriptionCache(String url) async {
+    final raw = await _secureRead(_secureSubCache);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || decoded['url'] != url) return null;
+      final body = decoded['body']?.toString() ?? '';
+      if (body.isEmpty) return null;
+      return FetchedSubscription(
+        body: body,
+        userinfo: decoded['userinfo']?.toString(),
+        publicId: decoded['public_id']?.toString(),
+        title: decoded['title']?.toString(),
+        needsEmailLink: decoded['needs_email'] == true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearSubscriptionCache() => _secureDelete(_secureSubCache);
 
   Future<String?> loadSubscriptionUrl() async {
     final secure = await _secureRead(_secureUrl);

@@ -106,6 +106,10 @@ class VpnController extends ChangeNotifier {
   DateTime? _lastSuccessfulSubscriptionRefreshAt;
   static const Duration _autoRefreshCooldown = Duration(minutes: 3);
   static const Duration _deferredAutoRefreshDelay = Duration(seconds: 8);
+  /// Longest the native splash waits for the launch subscription fetch.
+  static const Duration _hydrateSubscriptionWait = Duration(seconds: 3);
+  /// Launch fetch still running after [hydrate] handed over to the UI.
+  Future<void>? _startupSubscriptionLoad;
   SubscriptionLinkState linkState = SubscriptionLinkState.missing;
   String? subscriptionUrl;
   String? linkError;
@@ -186,6 +190,13 @@ class VpnController extends ChangeNotifier {
 
   bool get subscriptionLoadFailed =>
       subscriptionUrl != null && linkState == SubscriptionLinkState.failed;
+
+  /// Owned-brand access has really ended. A fetch that is still running or
+  /// failed on the network is not an expiry, whatever the stored date says.
+  bool get accessExpired =>
+      isKPaxSubscription &&
+      (linkState == SubscriptionLinkState.expired ||
+          (linkState == SubscriptionLinkState.ready && !account.hasAccess));
 
   bool get isLoginWaiting =>
       loginSession != null && linkState == SubscriptionLinkState.loading;
@@ -350,7 +361,29 @@ class VpnController extends ChangeNotifier {
     if (subscriptionUrl == null) {
       linkState = SubscriptionLinkState.missing;
     } else {
-      await reloadSubscription();
+      // Primary + reserve timeouts add up to minutes when the sub host is
+      // throttled without VPN: show the UI and finish the fetch behind it.
+      final load = reloadSubscription();
+      final settled = await load
+          .then((_) => true)
+          .timeout(_hydrateSubscriptionWait, onTimeout: () => false);
+      if (!settled) {
+        _startupSubscriptionLoad = load;
+        // The reload epoch was taken synchronously when the fetch started.
+        final epoch = _subscriptionReloadEpoch;
+        final restoreUrl = subscriptionUrl;
+        if (profile == null && restoreUrl != null) {
+          await _applyCachedSubscription(restoreUrl, epoch);
+        }
+        unawaited(
+          load
+              .whenComplete(() => _startupSubscriptionLoad = null)
+              .then((_) async {
+                if (!_disposed) await maybeAutoConnect();
+              })
+              .catchError((_) {}),
+        );
+      }
     }
 
     _restoreSavedLocation();
@@ -735,6 +768,7 @@ class VpnController extends ChangeNotifier {
     try {
       await _persistAccountState();
       await clearedLogin;
+      await _repository.clearSubscriptionCache().catchError((_) {});
     } catch (_) {
       if (!_disposed && epoch == _accountEpoch) {
         subscriptionUrl = url;
@@ -1077,9 +1111,24 @@ class VpnController extends ChangeNotifier {
           return;
         }
         needsEmailLink = fetched.needsEmailLink;
+        if (brandSubscriptionUri(url) != null) {
+          unawaited(_repository.saveSubscriptionCache(url, fetched));
+        }
       }
+      final before = account;
       _applyProfile();
       _restoreSavedLocation();
+      // A cold start without network renders from the stored expiry: keep it
+      // current, or a renewal looks like "access ended" until the next login.
+      if (account.plan != before.plan ||
+          account.accessExpiresAt != before.accessExpiresAt) {
+        await _persistAccountState().catchError((_) {});
+        if (_disposed ||
+            reloadEpoch != _subscriptionReloadEpoch ||
+            url != subscriptionUrl) {
+          return;
+        }
+      }
       if (linkState == SubscriptionLinkState.ready) {
         _lastSuccessfulSubscriptionRefreshAt = DateTime.now();
       }
@@ -1110,7 +1159,19 @@ class VpnController extends ChangeNotifier {
         accessExpiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
       );
       unawaited(_repository.saveAccount(account));
+      unawaited(_repository.clearSubscriptionCache().catchError((_) {}));
     } catch (_) {
+      if (_disposed ||
+          reloadEpoch != _subscriptionReloadEpoch ||
+          url != subscriptionUrl) {
+        return;
+      }
+      // Cold start with the sub host unreachable: run from the last good body
+      // until the server-signed expiry date instead of showing a dead app.
+      if (kept == null && await _applyCachedSubscription(url, reloadEpoch)) {
+        notifyListeners();
+        return;
+      }
       if (_disposed ||
           reloadEpoch != _subscriptionReloadEpoch ||
           url != subscriptionUrl) {
@@ -1129,6 +1190,49 @@ class VpnController extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// Applies the stored body of an owned subscription when the server cannot
+  /// be reached. Fails closed: no cache for this URL, no expiry date, or a date
+  /// in the past all mean "not applied". A server rejection clears the cache,
+  /// so a revoked account is only served while the host stays unreachable.
+  Future<bool> _applyCachedSubscription(String url, int reloadEpoch) async {
+    if (brandSubscriptionUri(url) == null) return false;
+    final FetchedSubscription? cached;
+    try {
+      cached = await _repository.loadSubscriptionCache(url);
+    } catch (_) {
+      return false;
+    }
+    if (cached == null ||
+        _disposed ||
+        reloadEpoch != _subscriptionReloadEpoch ||
+        url != subscriptionUrl) {
+      return false;
+    }
+    final SubscriptionProfile restored;
+    try {
+      restored = parseSubscription(
+        cached.body,
+        userinfo: cached.userinfo,
+        trustInsecureFlags: false,
+      );
+    } catch (_) {
+      return false;
+    }
+    if (restored.expiresAt == null || restored.isExpired) return false;
+    profile = restored;
+    needsEmailLink = cached.needsEmailLink;
+    await _rememberAccountNumber(cached.publicId);
+    if (_disposed ||
+        reloadEpoch != _subscriptionReloadEpoch ||
+        url != subscriptionUrl) {
+      return false;
+    }
+    _applyProfile();
+    _restoreSavedLocation();
+    linkError = null;
+    return linkState == SubscriptionLinkState.ready;
   }
 
   Future<void> _rememberAccountNumber(String? id) async {
@@ -2161,6 +2265,11 @@ class VpnController extends ChangeNotifier {
   /// Returns false when paywall should be shown.
   Future<bool> connect({bool userInitiated = true}) async {
     if (isBusy || isConnected) return true;
+    final startupLoad = _startupSubscriptionLoad;
+    if (startupLoad != null && !hasAccess) {
+      await startupLoad.catchError((_) {});
+      if (_disposed || isBusy || isConnected) return true;
+    }
     if (subscriptionLoadFailed) {
       await reloadSubscription();
       if (subscriptionLoadFailed) {

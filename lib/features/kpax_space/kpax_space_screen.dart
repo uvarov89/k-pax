@@ -226,10 +226,7 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
 
   Future<void> _onPrimaryPressed(VpnController controller) async {
     if (controller.connectionState == VpnConnectionState.disconnecting) return;
-    if (!controller.hasAccess &&
-        controller.isKPaxSubscription &&
-        !controller.isLoginWaiting &&
-        !controller.needsLink) {
+    if (controller.accessExpired && !controller.isLoginWaiting) {
       _openPaywallInShell(fromExpired: true);
       return;
     }
@@ -616,10 +613,7 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
   }
 
   KpaxSpacePhase _phaseFor(VpnController controller) {
-    if (!controller.hasAccess &&
-        controller.isKPaxSubscription &&
-        !controller.needsLink &&
-        !controller.isLoginWaiting) {
+    if (controller.accessExpired && !controller.isLoginWaiting) {
       return KpaxSpacePhase.expired;
     }
     return switch (controller.connectionState) {
@@ -646,10 +640,20 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       return controller.strings.isRu
           ? 'Подписка активна'
           : 'Subscription active';
-    if (controller.isKPaxSubscription && !controller.needsLink) {
+    if (controller.accessExpired) {
       return controller.strings.isRu
           ? 'Доступ закончился'
           : 'Subscription expired';
+    }
+    if (controller.subscriptionLoadFailed) {
+      return controller.strings.isRu
+          ? 'Не удалось проверить подписку'
+          : 'Could not check subscription';
+    }
+    if (controller.isKPaxSubscription && !controller.isLoginWaiting) {
+      return controller.strings.isRu
+          ? 'Проверяем подписку…'
+          : 'Checking subscription…';
     }
     return controller.strings.isRu
         ? 'Нет активной подписки'
@@ -669,6 +673,14 @@ class _KpaxSpaceScreenState extends State<KpaxSpaceScreen> {
       return controller.strings.isRu
           ? 'Войдите по почте, чтобы получить доступ'
           : 'Sign in by email to get access';
+    }
+    if (controller.subscriptionLoadFailed) {
+      return controller.strings.subscriptionNetworkFailed;
+    }
+    if (controller.isKPaxSubscription && !controller.accessExpired) {
+      return controller.strings.isRu
+          ? 'Связываемся с сервером'
+          : 'Contacting the server';
     }
     return controller.strings.isRu
         ? 'Продлите подписку, чтобы продолжить'

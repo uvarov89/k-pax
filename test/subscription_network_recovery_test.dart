@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pulse_vpn/app/brand/app_brand.dart';
 import 'package:pulse_vpn/core/models/subscription.dart';
 import 'package:pulse_vpn/core/services/settings_repository.dart';
 import 'package:pulse_vpn/core/services/subscription_client.dart';
@@ -28,6 +29,40 @@ class Repo extends SettingsRepository {
   Future<void> dismissHomeNotice(String id) async {
     dismissedHomeNoticeId = id;
   }
+}
+
+class SavingRepo extends Repo {
+  UserAccount? saved;
+  String? cachedUrl;
+  FetchedSubscription? cached;
+
+  @override
+  Future<void> saveSubscriptionCache(
+    String url,
+    FetchedSubscription fetched,
+  ) async {
+    cachedUrl = url;
+    cached = fetched;
+  }
+
+  @override
+  Future<FetchedSubscription?> loadSubscriptionCache(String url) async =>
+      cachedUrl == url ? cached : null;
+
+  @override
+  Future<void> clearSubscriptionCache() async {
+    cachedUrl = null;
+    cached = null;
+  }
+
+  @override
+  Future<void> saveAccount(UserAccount account) async => saved = account;
+
+  @override
+  Future<void> saveSubscriptions(List<SavedSubscription> list) async {}
+
+  @override
+  Future<void> saveSubscriptionUrl(String url) async {}
 }
 
 class Client extends SubscriptionClient {
@@ -186,6 +221,107 @@ void main() {
       expect(fetches, 1);
     },
   );
+  group('owned-brand stored expiry', () {
+    const owned = 'https://sub.k-pax.space/s/abcdefghijklmnop1234';
+    late SavingRepo repo;
+    late Client ownedClient;
+    late VpnController owner;
+    setUp(() {
+      AppBrand.debugReset();
+      repo = SavingRepo();
+      ownedClient = Client();
+      final lapsed = DateTime.now().subtract(const Duration(days: 3));
+      owner = VpnController(
+        service: MockVpnService(),
+        repository: repo,
+        subscriptions: ownedClient,
+      )
+        ..subscriptionUrl = owned
+        ..account = UserAccount(
+          userId: 'KP-10020',
+          referralCode: 'ref',
+          plan: SubscriptionPlan.trial,
+          trialStartedAt: lapsed,
+          accessExpiresAt: lapsed,
+        );
+    });
+    tearDown(() => owner.dispose());
+
+    test('network failure with a lapsed stored date is not an expiry', () async {
+      ownedClient.next = () async =>
+          throw const SocketException('sub host throttled');
+      await owner.reloadSubscription();
+      expect(owner.isKPaxSubscription, isTrue);
+      expect(owner.subscriptionLoadFailed, isTrue);
+      expect(owner.account.hasAccess, isFalse);
+      expect(owner.accessExpired, isFalse);
+    });
+
+    test('successful refresh stores the renewed expiry', () async {
+      await owner.reloadSubscription();
+      expect(owner.hasAccess, isTrue);
+      expect(owner.accessExpired, isFalse);
+      expect(repo.saved, isNotNull);
+      expect(repo.saved!.accessExpiresAt, owner.account.accessExpiresAt);
+      expect(repo.saved!.accessExpiresAt.isAfter(DateTime.now()), isTrue);
+    });
+
+    test('server rejection is an expiry', () async {
+      ownedClient.next = () async => throw const SubscriptionRejected();
+      await owner.reloadSubscription();
+      expect(owner.accessExpired, isTrue);
+    });
+
+    test('cold start offline runs from the cached subscription', () async {
+      await owner.reloadSubscription();
+      expect(repo.cached, isNotNull);
+
+      final cold = VpnController(
+        service: MockVpnService(),
+        repository: repo,
+        subscriptions: ownedClient,
+      )..subscriptionUrl = owned;
+      addTearDown(cold.dispose);
+      ownedClient.next = () async =>
+          throw const SocketException('sub host throttled');
+      await cold.reloadSubscription();
+      expect(cold.hasAccess, isTrue);
+      expect(cold.profile, isNotNull);
+      expect(cold.subscriptionLoadFailed, isFalse);
+      expect(cold.accessExpired, isFalse);
+    });
+
+    test('an expired cache is not used', () async {
+      repo.cachedUrl = owned;
+      repo.cached = const FetchedSubscription(
+        body:
+            'vless://11111111-1111-1111-1111-111111111111@203.0.113.10:443?security=reality&sni=example.com&pbk=pk&sid=ab&type=tcp#Germany',
+        userinfo: 'upload=0; download=0; total=0; expire=1000000000',
+      );
+      ownedClient.next = () async =>
+          throw const SocketException('sub host throttled');
+      await owner.reloadSubscription();
+      expect(owner.subscriptionLoadFailed, isTrue);
+      expect(owner.hasAccess, isFalse);
+    });
+
+    test('a cache for another link is not used', () async {
+      repo.cachedUrl = 'https://sub.k-pax.space/s/zzzzzzzzzzzzzzzzzzzz';
+      repo.cached = good;
+      ownedClient.next = () async =>
+          throw const SocketException('sub host throttled');
+      await owner.reloadSubscription();
+      expect(owner.subscriptionLoadFailed, isTrue);
+    });
+
+    test('server rejection wipes the cache', () async {
+      await owner.reloadSubscription();
+      expect(repo.cached, isNotNull);
+      ownedClient.next = () async => throw const SubscriptionRejected();
+      await owner.reloadSubscription();
+      expect(repo.cached, isNull);
+    });
+  });
   test(
     'resume auto-refresh fetches once when cooldown allows',
     () async {

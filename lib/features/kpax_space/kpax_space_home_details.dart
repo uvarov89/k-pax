@@ -38,7 +38,9 @@ class KpaxSpaceHomeDetails extends StatelessWidget {
       notice = s.subscriptionNetworkFailed;
       label = s.retry;
       action = () => c.reloadSubscription();
-    } else if (!c.account.hasAccess) {
+    } else if (c.isKPaxSubscription
+        ? c.accessExpired
+        : !c.account.hasAccess) {
       notice = c.isKPaxSubscription ? s.paywallTitle : s.providerExpired;
       label = c.isKPaxSubscription ? s.seePlans : s.account;
       action = c.isKPaxSubscription
